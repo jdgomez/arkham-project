@@ -8,10 +8,10 @@
 
 - **Smallest MVP first.** The owner wants the smallest milestone that lets him iterate fast. When in doubt, the simplest faithful version wins; thematic choices carry no weight in the MVP.
 - **Content source: the owner's physical copy, photographed** (the wiki lacks most investigator and encounter mechanics). Photos live outside the repo, in `~/Desktop/Projects/arkham-sources/`:
-  - `investigators/mandy-thompson-front.jpg`, `mandy-thompson-back.jpg`, `michael-mcglen-front.jpg`, `michael-mcglen-back.jpg`
-  - `encounters/merchant-district/card-1.jpg` ... `card-5.jpg`, `encounters/miskatonic-u/card-1.jpg` ... `card-5.jpg`
+  - `investigators/mandy-thompson-front.jpeg`, `mandy-thompson-back.jpeg`, `michael-mcglen-front.jpeg`, `michael-mcglen-back.jpeg`
+  - `encounters/merchant-district/card-1.jpeg` ... `card-5.jpeg`, `encounters/miskatonic-u/card-1.jpeg` ... `card-5.jpeg` (the folders hold 7 cards each; only cards 1-5 are used)
 
-  The executor transcribes them into `content/`; the owner checks the transcription in the PR diff (D13). Acceptance criteria that depend on card or sheet values take them from these photos.
+  The copy is the **Spanish edition**: the executor transcribes and translates into English, using the official English AH2e terminology (Sanity, Stamina, Focus, Speed/Sneak, Fight/Will, Lore/Luck, ability and location names as in the English edition). Effects are structured data checked against the photo; the text is for display only. The executor transcribes them into `content/`; the owner checks the transcription in the PR diff (D13). Acceptance criteria that depend on card or sheet values take them from these photos.
 - **Investigator cards are out** (Common Items, Spells, Allies, Skills, starting possessions that are cards). An investigator in this milestone has: Sanity, Stamina (current and maximum), Focus, three skill slider pairs (Speed/Sneak, Fight/Will, Lore/Luck), money, clues and a special ability.
 - **Demo fixture:** Mandy Thompson at the Library and Michael McGlen at River Docks; Mandy is first player. Sanity and Stamina start at their maximum; money and clues are the fixed values on each sheet; every slider starts at its first position (in the real game the player sets them during setup - "New game" is still deferred).
 - **MVP adaptation - Michael's start:** his real home is outside the 2 MVP districts, so he starts at River Docks. Revert when the full map arrives (Phase 3).
@@ -158,5 +158,5 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 
 ## Open questions
 
-- Which 5 cards per district: the owner picks them when photographing (before S4), preferring fewer pending effects.
+- None about card choice: S4 uses cards 1-5 of each district as photographed; any effect the engine cannot apply (drawing an Ally, a choice not supported yet, ...) is a pending effect with its "not implemented" event.
 - Whether clues can still be spent when a skill plus modifier is 0 or less (S5 says the check fails with no dice; S6 settles clue spending in that case against the rulebook, with the owner).
