@@ -30,6 +30,7 @@ Check the change against each rule. Report only what you can point at (file and 
 - **Tests observe behavior at the seams (D17).** Tests only observe behavior at the seams listed in the milestone plan; a test reaching into internals (unexported helpers, private state, mocks of the project's own code) is a finding.
 - **Engine rules (D17):** each rule has table-driven unit tests; behavior spanning several Actions is covered by a seed-based scenario test that plays a scripted sequence of Actions and checks the resulting Game State.
 - **Front end (D17):** few component tests; a milestone's main player paths are covered by Playwright E2E tests before the milestone closes.
+- **Randomness in tests (D14, D17):** rule tests inject fixed dice or shuffles through the engine's randomness source and state them in the test; a rule test that depends on a particular seed producing the right dice is a finding. Scenario tests use the real seeded source.
 - **Content (D13):** the validation test runs over all of `content/`.
 
 ## Not rules here

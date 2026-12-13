@@ -110,6 +110,8 @@ A saved game is the seed plus the ordered list of Actions, together with the eng
 
 Risk: a rule change can make an old save incompatible; the stored engine version makes that detectable.
 
+All randomness (dice, shuffles) comes from a deterministic generator seeded with the game's seed, and the Game State holds the position in that random sequence, so replaying the same Actions gives the same dice. Nothing in the engine draws from a global or time-based source. _(2026-12-13)_
+
 ## Front end
 
 ### D15 - Svelte 5 SPA without SvelteKit
@@ -130,6 +132,7 @@ _2026-11-08_
 
 - **TDD:** the executor works one acceptance criterion at a time: a test that fails for the right reason, the least code that makes it pass, then refactor while green - never all the tests of a slice first and the code after (`tdd` skill). The reviewer checks that the new tests fail without the change (red check) and that no test was weakened, skipped or deleted without justification. The red check counts only assertion failures: a test that introduces new symbols starts from compiling stubs, so a build failure is never accepted as red.
 - **Engine:** table-driven unit tests per rule, plus seed-based scenario tests that play a scripted sequence of Actions and check the resulting Game State. Scenario tests double as readable rule stories.
+- **Randomness in tests** _(2026-12-13)_: the engine takes its source of dice and shuffles as an injectable seam. Rule tests inject fixed values and state them explicitly ("rolls 5, 2, 6"), never a seed that happens to produce them; scenario tests use the real seeded source, so they catch any change in how randomness is consumed.
 - **Content:** the validation test of D13.
 - **Front end:** few component tests; Playwright E2E tests per milestone for the main player paths.
 - **Manual testing:** anything not covered by functional or Playwright tests is tested by hand by the owner, who flags what is worth automating.

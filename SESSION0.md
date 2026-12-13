@@ -27,7 +27,7 @@ Success, in the long run, means being able to play a full game of AH2e with frie
 - A web UI, with the front end and back end separated by a JSON Game State API.
 - Saved games (games are very long).
 - A reproducible random seed for dice and shuffles (to replay exact games when debugging).
-- Card text transcribed from the Arkham Horror Wiki. Anything missing is typed in by the owner from his physical copy.
+- Card and investigator text transcribed from the owner's physical copy, from photos he takes (the Arkham Horror Wiki lacks most investigator and encounter mechanics).
 - A schematic UI at first (cards as text, simple icons, the map as a graph of streets and locations).
 - The full base game (Phase 3).
 
@@ -108,7 +108,7 @@ The full, living decision record (way of working, repo layout, tooling, API, per
 - **Content as data** (YAML files loaded strictly by the engine, see D13), as a requirement for expansion sets.
 - **Saved games** from Phase 1, with a reproducible seed for all randomness (stored as seed + action log, see D14).
 - **Language:** everything official and everything in the repo (code, docs, commits, domain terms) is in English.
-- **Card text source:** Arkham Horror Wiki, plus manual transcription from the physical copy.
+- **Card text source:** the owner's physical copy, photographed (photos kept outside the repo); the wiki is not a reliable source for mechanics.
 - **No licence:** private, personal use only.
 - **Repo:** `~/Desktop/Projects/arkham-project`, remote `git@github.com:jdgomez/arkham-project.git`.
 
@@ -120,4 +120,4 @@ The full, living decision record (way of working, repo layout, tooling, API, per
 - Some Phase 2 examples (e.g. a store) live in districts outside the 2 MVP districts. Phase 2 may need to add the odd location or district.
 - How Monster Limit, Outskirts and Terror Track are introduced in Phase 2 (together, or one at a time).
 - Artwork source (scans, AI generation) and when to introduce it.
-- Exact texts of Mandy Thompson's and Michael McGlen's abilities, to be verified on the wiki.
+- Exact texts of Mandy Thompson's and Michael McGlen's abilities: taken from the sheet photos in milestone B.
