@@ -29,6 +29,9 @@ func Load(files fs.FS) (content.Content, error) {
 	if err != nil {
 		return content.Content{}, err
 	}
+	if err := requireKeys(files, "investigators.yaml", requiredSheetKeys); err != nil {
+		return content.Content{}, err
+	}
 	ancientOnes, err := decodeFile[content.AncientOne](files, "ancient-ones.yaml")
 	if err != nil {
 		return content.Content{}, err
@@ -58,4 +61,34 @@ func decodeFile[T any](files fs.FS, name string) ([]T, error) {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return entries, nil
+}
+
+// requiredSheetKeys are the keys every investigator sheet must write down. Zero
+// is a legitimate value for them (Michael has no clues), so a missing key
+// cannot be told from a zero once decoded and is checked in the YAML itself.
+var requiredSheetKeys = []string{"sanity", "stamina", "focus", "money", "clues"}
+
+// requireKeys fails when an entry of the file lacks one of the keys or gives it
+// a null value (`~` or an empty value), naming the entry and the key.
+func requireKeys(files fs.FS, name string, keys []string) error {
+	data, err := fs.ReadFile(files, name)
+	if err != nil {
+		return fmt.Errorf("reading content: %w", err)
+	}
+	var entries []map[string]any
+	if err := yaml.Unmarshal(data, &entries); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	for i, entry := range entries {
+		for _, key := range keys {
+			value, ok := entry[key]
+			if !ok {
+				return fmt.Errorf("%s: entry %d (%v) has no %s", name, i+1, entry["id"], key)
+			}
+			if value == nil {
+				return fmt.Errorf("%s: entry %d (%v) has a null %s", name, i+1, entry["id"], key)
+			}
+		}
+	}
+	return nil
 }

@@ -58,6 +58,7 @@ export interface Game {
   phase: Phase;
   investigators: InvestigatorState[];
   ancientOne: string;
+  firstPlayer: string;
 }
 /**
  * InvestigatorState is what changes about an investigator during play. The
@@ -66,6 +67,20 @@ export interface Game {
 export interface InvestigatorState {
   id: string;
   location: string;
+  sanity: number /* int */;
+  stamina: number /* int */;
+  money: number /* int */;
+  clues: number /* int */;
+  sliders: SliderSettings;
+}
+/**
+ * SliderSettings is the position of each slider pair, counted from 0 (the first
+ * position on the sheet).
+ */
+export interface SliderSettings {
+  speedSneak: number /* int */;
+  fightWill: number /* int */;
+  loreLuck: number /* int */;
 }
 
 //////////
@@ -78,6 +93,26 @@ export interface InvestigatorView {
   id: string;
   name: string;
   location: string;
+  sanity: number /* int */;
+  maxSanity: number /* int */;
+  stamina: number /* int */;
+  maxStamina: number /* int */;
+  focus: number /* int */;
+  skills: Skills;
+  money: number /* int */;
+  clues: number /* int */;
+}
+/**
+ * Skills are the six skill values an investigator has at their current slider
+ * positions.
+ */
+export interface Skills {
+  speed: number /* int */;
+  sneak: number /* int */;
+  fight: number /* int */;
+  will: number /* int */;
+  lore: number /* int */;
+  luck: number /* int */;
 }
 /**
  * PlayerView is what the player sees of a game. It leaves out what they must
@@ -89,5 +124,6 @@ export interface PlayerView {
   board: Area[];
   investigators: InvestigatorView[];
   ancientOne: AncientOne;
+  firstPlayer: string;
   availableActions: Action[];
 }

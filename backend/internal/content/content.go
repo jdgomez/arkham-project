@@ -15,11 +15,43 @@ type Area struct {
 	Connections []string `json:"connections" yaml:"connections"`
 }
 
-// Investigator is a playable character.
+// SliderPositions is how many positions every slider pair of an investigator
+// sheet has.
+const SliderPositions = 4
+
+// SliderPair is one pair of skills on an investigator sheet. Each position
+// holds the two skills the pair gives at that setting, in the order of the
+// pair's name (Speed/Sneak: Speed first).
+//
+// Rulebook: "Investigator Sheet" - skill sliders.
+type SliderPair [][2]int
+
+// Sliders are the three slider pairs of an investigator sheet.
+type Sliders struct {
+	SpeedSneak SliderPair `json:"speedSneak" yaml:"speed_sneak"`
+	FightWill  SliderPair `json:"fightWill" yaml:"fight_will"`
+	LoreLuck   SliderPair `json:"loreLuck" yaml:"lore_luck"`
+}
+
+// Ability is the special ability of an investigator. The text is for display;
+// the rules that apply it are not part of the content.
+type Ability struct {
+	Name string `json:"name" yaml:"name"`
+	Text string `json:"text" yaml:"text"`
+}
+
+// Investigator is a playable character, as printed on their sheet.
 type Investigator struct {
-	ID               string `yaml:"id"`
-	Name             string `yaml:"name"`
-	StartingLocation string `yaml:"starting_location"`
+	ID               string  `yaml:"id"`
+	Name             string  `yaml:"name"`
+	StartingLocation string  `yaml:"starting_location"`
+	Sanity           int     `yaml:"sanity"`
+	Stamina          int     `yaml:"stamina"`
+	Focus            int     `yaml:"focus"`
+	Money            int     `yaml:"money"`
+	Clues            int     `yaml:"clues"`
+	Sliders          Sliders `yaml:"sliders"`
+	Ability          Ability `yaml:"ability"`
 }
 
 // AncientOne is the great old one the investigators face.
@@ -132,6 +164,9 @@ func (c *Content) validate() error {
 		return err
 	}
 	for _, investigator := range c.Investigators {
+		if err := validateSheet(investigator); err != nil {
+			return err
+		}
 		if !areaIDs[investigator.StartingLocation] {
 			return fmt.Errorf("%s: starting location %q does not exist", investigator.ID, investigator.StartingLocation)
 		}
@@ -181,4 +216,43 @@ func indexAreas(areas []Area) map[string]Area {
 		index[area.ID] = area
 	}
 	return index
+}
+
+// validateSheet checks that no stat is negative and that every slider pair has
+// the positions of a real sheet.
+func validateSheet(investigator Investigator) error {
+	stats := []struct {
+		name  string
+		value int
+	}{
+		{"sanity", investigator.Sanity},
+		{"stamina", investigator.Stamina},
+		{"focus", investigator.Focus},
+		{"money", investigator.Money},
+		{"clues", investigator.Clues},
+	}
+	for _, stat := range stats {
+		if stat.value < 0 {
+			return fmt.Errorf("%s: %s is %d, want 0 or more", investigator.ID, stat.name, stat.value)
+		}
+	}
+	pairs := []struct {
+		name string
+		pair SliderPair
+	}{
+		{"speed_sneak", investigator.Sliders.SpeedSneak},
+		{"fight_will", investigator.Sliders.FightWill},
+		{"lore_luck", investigator.Sliders.LoreLuck},
+	}
+	for _, entry := range pairs {
+		if len(entry.pair) != SliderPositions {
+			return fmt.Errorf("%s: %s has %d positions, want %d", investigator.ID, entry.name, len(entry.pair), SliderPositions)
+		}
+		for _, position := range entry.pair {
+			if position[0] < 0 || position[1] < 0 {
+				return fmt.Errorf("%s: %s has a negative skill %v", investigator.ID, entry.name, position)
+			}
+		}
+	}
+	return nil
 }

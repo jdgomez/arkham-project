@@ -17,12 +17,47 @@ export interface Area {
   connections: string[];
 }
 /**
- * Investigator is a playable character.
+ * SliderPositions is how many positions every slider pair of an investigator
+ * sheet has.
+ */
+export const SliderPositions = 4;
+/**
+ * SliderPair is one pair of skills on an investigator sheet. Each position
+ * holds the two skills the pair gives at that setting, in the order of the
+ * pair's name (Speed/Sneak: Speed first).
+ * Rulebook: "Investigator Sheet" - skill sliders.
+ */
+export type SliderPair = number /* int */[][];
+/**
+ * Sliders are the three slider pairs of an investigator sheet.
+ */
+export interface Sliders {
+  speed_sneak: SliderPair;
+  fight_will: SliderPair;
+  lore_luck: SliderPair;
+}
+/**
+ * Ability is the special ability of an investigator. The text is for display;
+ * the rules that apply it are not part of the content.
+ */
+export interface Ability {
+  name: string;
+  text: string;
+}
+/**
+ * Investigator is a playable character, as printed on their sheet.
  */
 export interface Investigator {
   id: string;
   name: string;
   starting_location: string;
+  sanity: number /* int */;
+  stamina: number /* int */;
+  focus: number /* int */;
+  money: number /* int */;
+  clues: number /* int */;
+  sliders: Sliders;
+  ability: Ability;
 }
 /**
  * AncientOne is the great old one the investigators face.
