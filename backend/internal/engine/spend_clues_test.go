@@ -140,6 +140,9 @@ func TestAPassedRollOffersNoClues(t *testing.T) {
 
 func TestStoppingKeepsTheDiceRolledSoFar(t *testing.T) {
 	game := rolled(t, mandyWithClues(t, 2), 3, 2)
+	if game.Pending == nil {
+		t.Fatalf("pending = nil after a failed roll with 2 clues, want a pending check")
+	}
 
 	got, err := engine.StopSpending(loadContent(t), &fixedDice{}, game)
 
