@@ -23,6 +23,33 @@ export interface Investigator {
   id: string;
   name: string;
   starting_location: string;
+  sanity: number /* int */;
+  stamina: number /* int */;
+  focus: number /* int */;
+  money: number /* int */;
+  clues: number /* int */;
+  sliders: Sliders;
+  ability: Ability;
+}
+/**
+ * Sliders holds the four positions, from first to last, of each skill. The
+ * three pairs of the sheet move together: Speed/Sneak, Fight/Will, Lore/Luck.
+ */
+export interface Sliders {
+  speed: number /* int */[];
+  sneak: number /* int */[];
+  fight: number /* int */[];
+  will: number /* int */[];
+  lore: number /* int */[];
+  luck: number /* int */[];
+}
+/**
+ * Ability is the special ability printed on the sheet. The text is for
+ * display only.
+ */
+export interface Ability {
+  name: string;
+  text: string;
 }
 /**
  * AncientOne is the great old one the investigators face.
