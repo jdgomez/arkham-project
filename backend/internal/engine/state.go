@@ -2,6 +2,8 @@
 // files or databases: it takes a game state and returns a new one.
 package engine
 
+import "github.com/jdgomez/arkham-project/backend/internal/content"
+
 // Phase is one step of a turn.
 type Phase string
 
@@ -32,10 +34,22 @@ type Game struct {
 	LastCheck *CheckRecord `json:"lastCheck"`
 	// Rolls counts the dice rolled so far, so the seed gives each die its face.
 	Rolls int `json:"rolls"`
+	// Choice is the choice an encounter offers the player, until they decide.
+	Choice *Choice `json:"choice"`
 	// Decks holds the cards of each district's encounter deck, top card first.
 	Decks map[string][]string `json:"decks"`
 	// Encounters is every encounter resolved so far, in order.
 	Encounters []EncounterRecord `json:"encounters"`
+}
+
+// Choice is a choice an encounter offers an investigator: they may pay Cost
+// money for the OnAccept effects, or decline and get the OnDecline ones.
+type Choice struct {
+	Investigator string           `json:"investigator"`
+	Text         string           `json:"text"`
+	Cost         int              `json:"cost"`
+	OnAccept     []content.Effect `json:"onAccept"`
+	OnDecline    []content.Effect `json:"onDecline"`
 }
 
 // EncounterRecord says which card an investigator drew in an encounter.

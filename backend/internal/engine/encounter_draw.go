@@ -77,17 +77,7 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 		return game, fmt.Errorf("drawing encounter: the deck of %q is empty", district)
 	}
 	cardID := deck[0]
-	var entry content.EncounterEntry
-	for _, card := range loaded.Deck(district) {
-		if card.ID != cardID {
-			continue
-		}
-		for _, candidate := range card.Entries {
-			if candidate.Location == state.Location {
-				entry = candidate
-			}
-		}
-	}
+	entry := entryOf(loaded.Deck(district), cardID, state.Location)
 	// The shuffle depends on the seed and on how many encounters came before.
 	shuffle(deck, rand.New(rand.NewPCG(uint64(game.Seed), uint64(len(game.Encounters))+reshuffleStream)))
 	game.Decks = maps.Clone(game.Decks)
@@ -114,7 +104,26 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 		return game, err
 	}
 	game.Rolls = dice.rolled
+	if game.Choice != nil {
+		return game, nil
+	}
 	return advanceWhenNobodyEncounters(loaded, game), nil
+}
+
+// entryOf is what the card of the deck says for the location; the zero entry if
+// there is none.
+func entryOf(deck []content.EncounterCard, cardID, location string) content.EncounterEntry {
+	for _, card := range deck {
+		if card.ID != cardID {
+			continue
+		}
+		for _, entry := range card.Entries {
+			if entry.Location == location {
+				return entry
+			}
+		}
+	}
+	return content.EncounterEntry{}
 }
 
 // advanceWhenNobodyEncounters moves on to Other World Encounters once nobody is

@@ -49,6 +49,8 @@ func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id strin
 				return game, err
 			}
 			state = &game.Investigators[index]
+		case content.EffectChoice:
+			game.Choice = &Choice{Investigator: id, Text: effect.Text, Cost: effect.Cost, OnAccept: effect.OnAccept, OnDecline: effect.OnDecline}
 		default:
 			return game, fmt.Errorf("applying effects: unknown effect type %q", effect.Type)
 		}
@@ -120,4 +122,39 @@ func resolveCheck(loaded content.Content, dice Dice, game Game, index int, sheet
 		branch = effect.OnSuccess
 	}
 	return ApplyEffectsWithDice(loaded, dice, game, state.ID, branch)
+}
+
+// choiceActions lists what the player can do about the pending choice: decline
+// it, or accept it when the investigator can pay its cost.
+func choiceActions(game Game) []Action {
+	actions := []Action{}
+	if state, ok := stateOf(game, game.Choice.Investigator); ok && state.Money >= game.Choice.Cost {
+		actions = append(actions, Action{Type: ActionAccept})
+	}
+	return append(actions, Action{Type: ActionDecline})
+}
+
+// resolveChoice settles the pending choice: accepting pays its cost and applies
+// the OnAccept effects, declining applies the OnDecline ones. The Action must be
+// available.
+//
+// Rulebook: "Arkham Encounters" - when a card lets you pay for an outcome, you
+// may decline; you cannot pay more money than you have.
+func resolveChoice(loaded content.Content, game Game, action Action) (Game, error) {
+	choice := *game.Choice
+	game.Choice = nil
+	effects := choice.OnDecline
+	if action.Type == ActionAccept {
+		effects = append([]content.Effect{{Type: content.EffectLose, Stat: content.StatMoney, Amount: choice.Cost}}, choice.OnAccept...)
+	}
+	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
+	game, err := ApplyEffectsWithDice(loaded, dice, game, choice.Investigator, effects)
+	if err != nil {
+		return game, err
+	}
+	game.Rolls = dice.rolled
+	if game.Phase == PhaseArkhamEncounters && game.Choice == nil {
+		game = advanceWhenNobodyEncounters(loaded, game)
+	}
+	return game, nil
 }

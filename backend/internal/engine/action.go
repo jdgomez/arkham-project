@@ -31,6 +31,13 @@ const ActionEndMovement ActionType = "End movement"
 // Encounter during Arkham Encounters.
 const ActionEncounter ActionType = "Draw encounter"
 
+// ActionAccept takes up the choice an encounter offers; it costs what the
+// choice says.
+const ActionAccept ActionType = "Accept"
+
+// ActionDecline turns down the choice an encounter offers.
+const ActionDecline ActionType = "Decline"
+
 // Slider names a slider pair of an investigator sheet.
 type Slider string
 
@@ -76,6 +83,9 @@ var phaseOrder = []Phase{
 
 // AvailableActions lists what the player can do in the game.
 func AvailableActions(loaded content.Content, game Game) []Action {
+	if game.Choice != nil {
+		return choiceActions(game)
+	}
 	if game.Phase == PhaseUpkeep && game.Active != "" {
 		return upkeepActions(game)
 	}
@@ -107,6 +117,8 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 		return endMovementOf(loaded, game)
 	case ActionEncounter:
 		return drawEncounterOf(loaded, game)
+	case ActionAccept, ActionDecline:
+		return resolveChoice(loaded, game, action)
 	case ActionDone:
 		return finishUpkeepOf(game), nil
 	default:
