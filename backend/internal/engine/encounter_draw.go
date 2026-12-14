@@ -108,7 +108,24 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 			game.Events = append(game.Events, fmt.Sprintf("%s: lose %d %s", name, effect.Amount, statName(effect.Stat)))
 		}
 	}
-	return ApplyEffects(loaded, game, state.ID, entry.Effects)
+	game, err := ApplyEffects(loaded, game, state.ID, entry.Effects)
+	if err != nil {
+		return game, err
+	}
+	return advanceWhenNobodyEncounters(loaded, game), nil
+}
+
+// advanceWhenNobodyEncounters moves on to Other World Encounters once nobody is
+// left to draw an encounter, with no End phase Action.
+//
+// Rulebook: "Turn Sequence" - each phase is resolved investigator by
+// investigator; the next phase begins after the last one.
+func advanceWhenNobodyEncounters(loaded content.Content, game Game) Game {
+	if _, ok := nextToEncounter(loaded, game); ok {
+		return game
+	}
+	game.Phase = PhaseOtherWorldEncounters
+	return game
 }
 
 // statName is how an event names a value: "Sanity", "Stamina", "Clues", "$".

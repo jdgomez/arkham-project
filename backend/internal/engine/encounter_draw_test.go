@@ -15,7 +15,7 @@ var drawEncounter = engine.Action{Type: engine.ActionEncounter}
 // Turn 1: Mandy and Michael stay in the library and the river docks, draw, and
 // the turn is played to its end. Turn 2 repeats it.
 func twoTurnsOfEncounters() []engine.Action {
-	turn := []engine.Action{endMovement, endMovement, drawEncounter, drawEncounter, endPhase, endPhase, endPhase}
+	turn := []engine.Action{endMovement, endMovement, drawEncounter, drawEncounter, endPhase, endPhase}
 	actions := []engine.Action{done, done}
 	actions = append(actions, turn...)
 	actions = append(actions, done, done)
@@ -229,5 +229,35 @@ func TestADrawnEncounterReportsItsTextAndItsChangesAsEvents(t *testing.T) {
 				t.Errorf("events = %q, want %q", events, want)
 			}
 		})
+	}
+}
+
+// Plan, "Per-investigator flow": a phase with decisions advances on its own
+// after the last investigator's Action; End phase is not offered.
+func TestArkhamEncountersAdvancesByItselfAfterTheLastDraw(t *testing.T) {
+	game := play(t, done, done, endMovement, endMovement, drawEncounter)
+
+	if game.Phase != engine.PhaseArkhamEncounters {
+		t.Fatalf("phase after the first draw = %q, want %q", game.Phase, engine.PhaseArkhamEncounters)
+	}
+	if slices.Contains(engine.AvailableActions(loadContent(t), game), endPhase) {
+		t.Errorf("End phase is offered in Arkham Encounters, want only the encounter")
+	}
+
+	game = play(t, done, done, endMovement, endMovement, drawEncounter, drawEncounter)
+
+	if game.Phase != engine.PhaseOtherWorldEncounters {
+		t.Errorf("phase after the last draw = %q, want %q", game.Phase, engine.PhaseOtherWorldEncounters)
+	}
+	if got := engine.AvailableActions(loadContent(t), game); !slices.Equal(got, []engine.Action{endPhase}) {
+		t.Errorf("actions in Other World Encounters = %v, want only End phase", got)
+	}
+}
+
+func TestArkhamEncountersIsSkippedAtOnceWhenNobodyIsInALocation(t *testing.T) {
+	game := intoMovement(t, move("miskatonic-u-streets"), endMovement, move("merchant-district-streets"), endMovement)
+
+	if game.Phase != engine.PhaseOtherWorldEncounters {
+		t.Errorf("phase = %q, want %q", game.Phase, engine.PhaseOtherWorldEncounters)
 	}
 }

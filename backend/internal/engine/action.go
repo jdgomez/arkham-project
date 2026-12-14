@@ -84,7 +84,7 @@ func AvailableActions(loaded content.Content, game Game) []Action {
 	}
 	if game.Phase == PhaseArkhamEncounters {
 		if _, ok := nextToEncounter(loaded, game); ok {
-			return []Action{{Type: ActionEncounter}, {Type: ActionEndPhase}}
+			return []Action{{Type: ActionEncounter}}
 		}
 	}
 	return []Action{{Type: ActionEndPhase}}

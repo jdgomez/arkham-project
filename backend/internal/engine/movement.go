@@ -66,7 +66,11 @@ func endMovementOf(loaded content.Content, game Game) (Game, error) {
 	if next == game.FirstPlayer {
 		game.Phase = PhaseArkhamEncounters
 		game.Active = ""
-		return skipStreets(loaded, game)
+		game, err := skipStreets(loaded, game)
+		if err != nil {
+			return game, err
+		}
+		return advanceWhenNobodyEncounters(loaded, game), nil
 	}
 	game.Active = next
 	return game, nil
