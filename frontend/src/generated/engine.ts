@@ -65,6 +65,24 @@ export interface Action {
 }
 
 //////////
+// source: check.go
+
+/**
+ * Dice is the source of die rolls. The engine takes it as a seam so rule tests
+ * can state their dice explicitly (D17).
+ */
+export type Dice = any;
+/**
+ * CheckResult is the outcome of a skill check: the faces rolled, how many are
+ * successes and whether that is enough.
+ */
+export interface CheckResult {
+  dice: number /* int */[];
+  successes: number /* int */;
+  passed: boolean;
+}
+
+//////////
 // source: encounter_draw.go
 
 
