@@ -135,7 +135,7 @@ export interface Game {
   active: string;
   events: string[];
   /**
-   * LastCheck is the last skill check rolled since the player's last Action.
+   * LastCheck is the last skill check rolled; it stays until the next check replaces it.
    */
   lastCheck?: CheckRecord;
   /**

@@ -43,4 +43,8 @@ test('the player sees the dice, the successes and the outcome of Michael skill c
   await expect(check.getByText('Dice: 5 5 2 6 2')).toBeVisible();
   await expect(check.getByText('Successes: 3')).toBeVisible();
   await expect(check.getByText('Passed')).toBeVisible();
+
+  // The roll stays visible after later Actions, until the next check.
+  await page.getByRole('button', { name: 'End phase' }).click();
+  await expect(check.getByText('Dice: 5 5 2 6 2')).toBeVisible();
 });

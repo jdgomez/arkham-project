@@ -98,7 +98,6 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 	// The view carries the events since the player's last Action, so each
 	// Action starts from none.
 	game.Events = nil
-	game.LastCheck = nil
 	switch action.Type {
 	case ActionShiftSlider:
 		return shiftSlider(game, action), nil

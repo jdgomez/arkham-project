@@ -28,7 +28,7 @@ type Game struct {
 	FirstPlayer   string              `json:"firstPlayer"`
 	Active        string              `json:"active"`
 	Events        []string            `json:"events"`
-	// LastCheck is the last skill check rolled since the player's last Action.
+	// LastCheck is the last skill check rolled; it stays until the next check replaces it.
 	LastCheck *CheckRecord `json:"lastCheck"`
 	// Rolls counts the dice rolled so far, so the seed gives each die its face.
 	Rolls int `json:"rolls"`

@@ -114,6 +114,8 @@ All randomness (dice, shuffles) comes from a deterministic generator seeded with
 
 Refinement _(2026-12-14)_: the generator is `math/rand/v2` PCG seeded from the game seed, with a separate stream per deck (first shuffle of the deck of the i-th district in sorted order: `PCG(seed, i)`) and a separate stream per reshuffle (`PCG(seed, number of encounters drawn so far + 1000)`), so a new deck or a new draw never shifts the dice of another. See `backend/internal/engine/encounter_draw.go`.
 
+Dice _(2026-12-14)_: each die is the first value of its own stream, `PCG(seed, number of dice rolled so far + 2000)` (`Game.Rolls` is that count), and the streams of the decks use the numbers below 1000 and those of the reshuffles 1000 and above, so dice, decks and reshuffles never share a stream. This scheme is part of the save format: changing it, or the way a stream number is counted, changes the dice (and the shuffles) of every saved game.
+
 ### D18 - The engine takes content as an argument
 _2026-12-14_
 

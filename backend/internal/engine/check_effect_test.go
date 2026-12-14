@@ -153,3 +153,27 @@ func TestACheckInsideABranchIsRolledAndItsRollIsTheLastOne(t *testing.T) {
 		t.Errorf("rolled %d dice, want 4", dice.rolled)
 	}
 }
+
+// Owner decision: the last roll stays in the view until the next check replaces it.
+func TestTheLastRollSurvivesLaterActionsUntilTheNextCheckReplacesIt(t *testing.T) {
+	rolled := play(t, done, done, endMovement, endMovement, drawEncounter, drawEncounter)
+	want := engine.CheckRecord{
+		Investigator: "michael-mcglen", Skill: "will", Dice: []int{5, 5, 2, 6, 2}, Successes: 3, Passed: true,
+	}
+
+	later := playOn(t, rolled, endPhase)
+
+	if got := viewOf(t, later).LastCheck; !reflect.DeepEqual(got, &want) {
+		t.Errorf("last check after a later Action = %+v, want %+v", got, &want)
+	}
+	next := content.Effect{Type: content.EffectCheck, Skill: content.SkillLore, Modifier: -1, Required: 1}
+	setLoreLuck(&later, "mandy-thompson", 2)
+	replaced, err := engine.ApplyEffectsWithDice(loadContent(t), &fixedDice{faces: []int{4, 2}}, later, "mandy-thompson", []content.Effect{next})
+	if err != nil {
+		t.Fatalf("ApplyEffectsWithDice returned error: %v", err)
+	}
+	wantNext := engine.CheckRecord{Investigator: "mandy-thompson", Skill: "lore", Dice: []int{4, 2}}
+	if got := viewOf(t, replaced).LastCheck; !reflect.DeepEqual(got, &wantNext) {
+		t.Errorf("last check after the next check = %+v, want %+v", got, &wantNext)
+	}
+}
