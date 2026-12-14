@@ -1,0 +1,186 @@
+package content
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+)
+
+// Stat names a value of an investigator that an effect can change.
+type Stat string
+
+// The values an effect can change.
+const (
+	StatStamina Stat = "stamina"
+	StatSanity  Stat = "sanity"
+	StatMoney   Stat = "money"
+	StatClues   Stat = "clues"
+)
+
+// EffectType says what an effect does.
+type EffectType string
+
+// The effects the engine knows. Pending stands for everything it cannot apply
+// yet: it keeps the original text so a later slice can turn it into a real one.
+const (
+	EffectGain    EffectType = "gain"
+	EffectLose    EffectType = "lose"
+	EffectPending EffectType = "pending"
+)
+
+// Effect is one thing an encounter entry does. Gain and lose change Stat by
+// Amount; pending carries only Text.
+type Effect struct {
+	Type   EffectType `json:"type" yaml:"type"`
+	Stat   Stat       `json:"stat,omitempty" yaml:"stat"`
+	Amount int        `json:"amount,omitempty" yaml:"amount"`
+	Text   string     `json:"text,omitempty" yaml:"text"`
+}
+
+// EncounterEntry is what a card says for one location of its district.
+type EncounterEntry struct {
+	Location string   `json:"location" yaml:"location"`
+	Text     string   `json:"text" yaml:"text"`
+	Effects  []Effect `json:"effects" yaml:"effects"`
+}
+
+// EncounterCard is one card of a district's Arkham Encounter deck.
+//
+// Rulebook: "Arkham Encounters" - each card has one entry per location of its
+// district.
+type EncounterCard struct {
+	ID       string           `json:"id" yaml:"id"`
+	District string           `json:"district" yaml:"district"`
+	Entries  []EncounterEntry `json:"entries" yaml:"entries"`
+}
+
+// PendingEffect is an effect the engine does not apply yet, with where it is.
+type PendingEffect struct {
+	Card     string
+	Location string
+	Text     string
+}
+
+// WithEncounters validates the cards and returns the content with them.
+// districtOf maps each location id to its district; locations missing from it
+// have no encounters. Every card must belong to a district that has locations,
+// and have exactly one entry for each location of that district.
+func (c Content) WithEncounters(districtOf map[string]string, cards []EncounterCard) (Content, error) {
+	districts, err := c.districtLocations(districtOf)
+	if err != nil {
+		return Content{}, err
+	}
+	seen := map[string]bool{}
+	for i, card := range cards {
+		switch {
+		case card.ID == "":
+			return Content{}, fmt.Errorf("encounter cards: entry %d has no id", i+1)
+		case seen[card.ID]:
+			return Content{}, fmt.Errorf("encounter cards: duplicate id %q", card.ID)
+		}
+		seen[card.ID] = true
+		if err := validateCard(card, districts); err != nil {
+			return Content{}, err
+		}
+	}
+	c.encounters = slices.Clone(cards)
+	c.districtOf = maps.Clone(districtOf)
+	return c, nil
+}
+
+// districtLocations maps each district to the ids of its locations, in board
+// order. It fails when districtOf names something that is not a location.
+func (c Content) districtLocations(districtOf map[string]string) (map[string][]string, error) {
+	districts := map[string][]string{}
+	for _, location := range c.Locations {
+		if district, ok := districtOf[location.ID]; ok {
+			districts[district] = append(districts[district], location.ID)
+		}
+	}
+	for id := range districtOf {
+		if !slices.ContainsFunc(c.Locations, func(l Area) bool { return l.ID == id }) {
+			return nil, fmt.Errorf("district of %q: not a location", id)
+		}
+	}
+	return districts, nil
+}
+
+// DistrictOf returns the district of a location, or "" if it has none (a
+// street, or a location without encounters).
+func (c Content) DistrictOf(location string) string { return c.districtOf[location] }
+
+func validateCard(card EncounterCard, districts map[string][]string) error {
+	locations, ok := districts[card.District]
+	if !ok {
+		return fmt.Errorf("encounter card %q: district %q has no locations", card.ID, card.District)
+	}
+	covered := map[string]bool{}
+	for _, entry := range card.Entries {
+		switch {
+		case covered[entry.Location]:
+			return fmt.Errorf("encounter card %q: %q appears twice", card.ID, entry.Location)
+		case !slices.Contains(locations, entry.Location):
+			return fmt.Errorf("encounter card %q: entry for %q, which is not a location of district %q", card.ID, entry.Location, card.District)
+		case entry.Text == "":
+			return fmt.Errorf("encounter card %q: entry for %q has no text", card.ID, entry.Location)
+		}
+		covered[entry.Location] = true
+		for _, effect := range entry.Effects {
+			if err := validateEffect(effect); err != nil {
+				return fmt.Errorf("encounter card %q, entry for %q: %w", card.ID, entry.Location, err)
+			}
+		}
+	}
+	for _, location := range locations {
+		if !covered[location] {
+			return fmt.Errorf("encounter card %q: no entry for %q of district %q", card.ID, location, card.District)
+		}
+	}
+	return nil
+}
+
+func validateEffect(effect Effect) error {
+	switch effect.Type {
+	case EffectGain, EffectLose:
+		if !slices.Contains([]Stat{StatStamina, StatSanity, StatMoney, StatClues}, effect.Stat) {
+			return fmt.Errorf("unknown stat %q", effect.Stat)
+		}
+		if effect.Amount <= 0 {
+			return fmt.Errorf("%s %s needs an amount above 0, has %d", effect.Type, effect.Stat, effect.Amount)
+		}
+	case EffectPending:
+		if effect.Text == "" {
+			return errors.New("pending effect has no text")
+		}
+	default:
+		return fmt.Errorf("unknown effect type %q", effect.Type)
+	}
+	return nil
+}
+
+// Deck returns the cards of the district's encounter deck in content order.
+func (c Content) Deck(district string) []EncounterCard {
+	var deck []EncounterCard
+	for _, card := range c.encounters {
+		if card.District == district {
+			deck = append(deck, card)
+		}
+	}
+	return deck
+}
+
+// PendingEffects lists every pending effect of every card, in content order.
+func (c Content) PendingEffects() []PendingEffect {
+	var pending []PendingEffect
+	for _, card := range c.encounters {
+		for _, entry := range card.Entries {
+			for _, effect := range entry.Effects {
+				if effect.Type == EffectPending {
+					pending = append(pending, PendingEffect{Card: card.ID, Location: entry.Location, Text: effect.Text})
+				}
+			}
+		}
+	}
+	return pending
+}

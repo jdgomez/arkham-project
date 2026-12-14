@@ -48,6 +48,14 @@
     board={view.board}
     firstPlayer={view.firstPlayer}
   />
+  {#if view.events.length > 0}
+    <h2>Recent events</h2>
+    <ul aria-label="Recent events">
+      {#each view.events as event, i (i)}
+        <li>{event}</li>
+      {/each}
+    </ul>
+  {/if}
   <ActionList
     actions={view.availableActions}
     areaNames={Object.fromEntries(view.board.map((area) => [area.id, area.name]))}

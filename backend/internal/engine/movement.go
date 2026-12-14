@@ -61,15 +61,19 @@ func moveActive(game Game, action Action) Game {
 //
 // Rulebook: "Turn Sequence" - each phase is resolved investigator by
 // investigator, in player order starting with the first player.
-func endMovementOf(game Game) Game {
+func endMovementOf(loaded content.Content, game Game) (Game, error) {
 	next := nextInvestigator(game, game.Active)
 	if next == game.FirstPlayer {
 		game.Phase = PhaseArkhamEncounters
 		game.Active = ""
-		return game
+		game, err := skipStreets(loaded, game)
+		if err != nil {
+			return game, err
+		}
+		return advanceWhenNobodyEncounters(loaded, game), nil
 	}
 	game.Active = next
-	return game
+	return game, nil
 }
 
 // beginMovement makes the first player the active investigator with all their
@@ -81,4 +85,31 @@ func beginMovement(game Game) Game {
 	}
 	game.Active = game.FirstPlayer
 	return game
+}
+
+// skipStreets adds the event "<name>: skipped (no actions)" for every
+// investigator standing in a street, in player order starting with the first
+// player. It fails if the content does not know an investigator.
+//
+// Rulebook: "Arkham Encounters" - only an investigator in a location has an
+// encounter; in a street there is nothing to do.
+func skipStreets(loaded content.Content, game Game) (Game, error) {
+	inStreet := map[string]bool{}
+	for _, street := range loaded.Streets {
+		inStreet[street.ID] = true
+	}
+	game.Events = slices.Clone(game.Events)
+	id := game.FirstPlayer
+	for range game.Investigators {
+		state, _ := stateOf(game, id)
+		if inStreet[state.Location] {
+			sheet, ok := loaded.Investigator(id)
+			if !ok {
+				return game, fmt.Errorf("skipping streets: investigator %q does not exist", id)
+			}
+			game.Events = append(game.Events, sheet.Name+": skipped (no actions)")
+		}
+		id = nextInvestigator(game, id)
+	}
+	return game, nil
 }

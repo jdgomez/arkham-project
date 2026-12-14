@@ -76,3 +76,73 @@ export interface Content {
   Investigators: Investigator[];
   AncientOnes: AncientOne[];
 }
+
+//////////
+// source: encounters.go
+
+/**
+ * Stat names a value of an investigator that an effect can change.
+ */
+export const StatStamina = "stamina";
+export const StatSanity = "sanity";
+export const StatMoney = "money";
+export const StatClues = "clues";
+/**
+ * The values an effect can change.
+ */
+export type Stat = typeof StatStamina | typeof StatSanity | typeof StatMoney | typeof StatClues;
+/**
+ * EffectType says what an effect does.
+ */
+export type EffectType = string;
+/**
+ * The effects the engine knows. Pending stands for everything it cannot apply
+ * yet: it keeps the original text so a later slice can turn it into a real one.
+ */
+export const EffectGain: EffectType = "gain";
+/**
+ * The effects the engine knows. Pending stands for everything it cannot apply
+ * yet: it keeps the original text so a later slice can turn it into a real one.
+ */
+export const EffectLose: EffectType = "lose";
+/**
+ * The effects the engine knows. Pending stands for everything it cannot apply
+ * yet: it keeps the original text so a later slice can turn it into a real one.
+ */
+export const EffectPending: EffectType = "pending";
+/**
+ * Effect is one thing an encounter entry does. Gain and lose change Stat by
+ * Amount; pending carries only Text.
+ */
+export interface Effect {
+  type: EffectType;
+  stat: Stat;
+  amount: number /* int */;
+  text: string;
+}
+/**
+ * EncounterEntry is what a card says for one location of its district.
+ */
+export interface EncounterEntry {
+  location: string;
+  text: string;
+  effects: Effect[];
+}
+/**
+ * EncounterCard is one card of a district's Arkham Encounter deck.
+ * Rulebook: "Arkham Encounters" - each card has one entry per location of its
+ * district.
+ */
+export interface EncounterCard {
+  id: string;
+  district: string;
+  entries: EncounterEntry[];
+}
+/**
+ * PendingEffect is an effect the engine does not apply yet, with where it is.
+ */
+export interface PendingEffect {
+  Card: string;
+  Location: string;
+  Text: string;
+}

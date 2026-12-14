@@ -27,6 +27,10 @@ const ActionMove ActionType = "Move"
 // ActionEndMovement closes the active investigator's part of Movement.
 const ActionEndMovement ActionType = "End movement"
 
+// ActionEncounter has the next investigator in a location draw their Arkham
+// Encounter during Arkham Encounters.
+const ActionEncounter ActionType = "Draw encounter"
+
 // Slider names a slider pair of an investigator sheet.
 type Slider string
 
@@ -78,6 +82,11 @@ func AvailableActions(loaded content.Content, game Game) []Action {
 	if game.Phase == PhaseMovement && game.Active != "" {
 		return movementActions(loaded, game)
 	}
+	if game.Phase == PhaseArkhamEncounters {
+		if _, ok := nextToEncounter(loaded, game); ok {
+			return []Action{{Type: ActionEncounter}}
+		}
+	}
 	return []Action{{Type: ActionEndPhase}}
 }
 
@@ -86,13 +95,18 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 	if !slices.Contains(AvailableActions(loaded, game), action) {
 		return game, ErrActionNotAvailable
 	}
+	// The view carries the events since the player's last Action, so each
+	// Action starts from none.
+	game.Events = nil
 	switch action.Type {
 	case ActionShiftSlider:
 		return shiftSlider(game, action), nil
 	case ActionMove:
 		return moveActive(game, action), nil
 	case ActionEndMovement:
-		return endMovementOf(game), nil
+		return endMovementOf(loaded, game)
+	case ActionEncounter:
+		return drawEncounterOf(loaded, game)
 	case ActionDone:
 		return finishUpkeepOf(game), nil
 	default:

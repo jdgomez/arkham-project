@@ -25,7 +25,7 @@ func NewGame(loaded content.Content, seed int64, ancientOne string) (Game, error
 	if _, ok := loaded.AncientOne(ancientOne); !ok {
 		return Game{}, fmt.Errorf("setting up a game: Ancient One %q does not exist", ancientOne)
 	}
-	game := Game{Seed: seed, Turn: 1, Phase: PhaseUpkeep, AncientOne: ancientOne}
+	game := Game{Seed: seed, Turn: 1, Phase: PhaseUpkeep, AncientOne: ancientOne, Decks: newDecks(loaded, seed)}
 	for _, investigator := range loaded.Investigators {
 		game.Investigators = append(game.Investigators, InvestigatorState{
 			ID: investigator.ID, Location: investigator.StartingLocation,

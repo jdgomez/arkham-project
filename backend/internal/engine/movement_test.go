@@ -15,10 +15,21 @@ func move(to string) engine.Action {
 
 var endMovement = engine.Action{Type: engine.ActionEndMovement}
 
-// restOfTurn closes Movement for both investigators and ends the three phases
-// that still take End phase.
+// restOfTurn closes Movement for both investigators, has both draw their
+// encounter (Arkham Encounters advances by itself after the last one) and ends
+// the two phases that still take End phase.
 func restOfTurn() []engine.Action {
-	return append([]engine.Action{endMovement, endMovement}, endPhases(3)...)
+	return restOfTurnWith(2)
+}
+
+// restOfTurnWith is restOfTurn when only the given number of investigators
+// stand in a location and so draw an encounter.
+func restOfTurnWith(draws int) []engine.Action {
+	actions := []engine.Action{endMovement, endMovement}
+	for range draws {
+		actions = append(actions, drawEncounter)
+	}
+	return append(actions, endPhases(2)...)
 }
 
 // intoMovement plays Upkeep with Mandy shifting Speed once (Speed 2) and
@@ -177,7 +188,7 @@ func TestTheActiveInvestigatorStartsMovementWithTheirSpeedInPoints(t *testing.T)
 func TestUnusedMovementPointsAreLostAndRestoredNextTurn(t *testing.T) {
 	actions := []engine.Action{shift(engine.SliderSpeedSneak, engine.DirectionRight), done, done}
 	actions = append(actions, move("miskatonic-u-streets"))
-	actions = append(actions, restOfTurn()...)
+	actions = append(actions, restOfTurnWith(1)...)
 	// Turn 2: Michael is first; both end Upkeep without shifting.
 	actions = append(actions, done, done)
 

@@ -128,16 +128,18 @@ func TestPostAnActionThatIsNotAvailableIsRejectedAndTheGameIsUnchanged(t *testin
 
 func TestSimultaneousActionsAreAllApplied(t *testing.T) {
 	const turns = 20
-	const burst = 100 // concurrent End phase posts per turn; only the three phases after Movement can succeed
+	const burst = 100 // concurrent End phase posts per turn; only the two phases after Arkham Encounters can succeed
 	server := newServer(t)
 
 	var applied atomic.Int64
 	for range turns {
-		// Upkeep and Movement end with an Action for each investigator, so they stay serial.
+		// Upkeep, Movement and Arkham Encounters end with an Action for each investigator, so they stay serial.
 		post(server, "/games/demo/actions", `{"type":"Done"}`)
 		post(server, "/games/demo/actions", `{"type":"Done"}`)
 		post(server, "/games/demo/actions", `{"type":"End movement"}`)
 		post(server, "/games/demo/actions", `{"type":"End movement"}`)
+		post(server, "/games/demo/actions", `{"type":"Draw encounter"}`)
+		post(server, "/games/demo/actions", `{"type":"Draw encounter"}`)
 		var wg sync.WaitGroup
 		for range burst {
 			wg.Add(1)
@@ -157,7 +159,7 @@ func TestSimultaneousActionsAreAllApplied(t *testing.T) {
 	if decoded.Turn != 21 || decoded.Phase != "Upkeep" {
 		t.Errorf("game = turn %d, phase %q; want turn 21, phase \"Upkeep\"", decoded.Turn, decoded.Phase)
 	}
-	if want := int64(turns * 3); applied.Load() != want {
+	if want := int64(turns * 2); applied.Load() != want {
 		t.Errorf("applied End phase posts = %d, want %d", applied.Load(), want)
 	}
 }

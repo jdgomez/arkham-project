@@ -1,0 +1,172 @@
+package content_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jdgomez/arkham-project/backend/internal/content"
+)
+
+// districtOf puts each location of validParts in its own district.
+var districtOf = map[string]string{"library": "university", "docks": "waterfront"}
+
+func validCards() []content.EncounterCard {
+	gain := content.Effect{Type: content.EffectGain, Stat: content.StatClues, Amount: 1}
+	return []content.EncounterCard{
+		{ID: "university-1", District: "university", Entries: []content.EncounterEntry{
+			{Location: "library", Text: "You find a clue.", Effects: []content.Effect{gain}},
+		}},
+		{ID: "waterfront-1", District: "waterfront", Entries: []content.EncounterEntry{
+			{Location: "docks", Text: "A strange tide.", Effects: []content.Effect{
+				{Type: content.EffectPending, Text: "Draw 1 Spell."},
+			}},
+		}},
+	}
+}
+
+func loadedWithLocations(t *testing.T) content.Content {
+	t.Helper()
+	loaded, err := validParts().build()
+	if err != nil {
+		t.Fatalf("New returned error: %v", err)
+	}
+	return loaded
+}
+
+func TestWithEncountersAcceptsValidCardsAndGroupsThemByDistrict(t *testing.T) {
+	loaded, err := loadedWithLocations(t).WithEncounters(districtOf, validCards())
+	if err != nil {
+		t.Fatalf("WithEncounters returned error: %v", err)
+	}
+
+	for district, want := range map[string]string{"university": "university-1", "waterfront": "waterfront-1"} {
+		deck := loaded.Deck(district)
+		if len(deck) != 1 || deck[0].ID != want {
+			t.Errorf("deck of %q = %v, want only card %q", district, deck, want)
+		}
+	}
+}
+
+func TestWithEncountersFailsOnInvalidCards(t *testing.T) {
+	tests := []struct {
+		name   string
+		break_ func(*[]content.EncounterCard)
+		want   []string
+	}{
+		{
+			"an entry for a location of another district",
+			func(c *[]content.EncounterCard) { (*c)[0].Entries[0].Location = "docks" },
+			[]string{"university-1", "docks", "district"},
+		},
+		{
+			"a card missing the entry of a location of its district",
+			func(c *[]content.EncounterCard) { (*c)[1].Entries = nil },
+			[]string{"waterfront-1", "docks", "no entry"},
+		},
+		{
+			"a card with two entries for the same location",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries = append((*c)[0].Entries, (*c)[0].Entries[0])
+			},
+			[]string{"university-1", "library", "twice"},
+		},
+		{
+			"an entry for a location that does not exist",
+			func(c *[]content.EncounterCard) { (*c)[0].Entries[0].Location = "nowhere" },
+			[]string{"university-1", "nowhere"},
+		},
+		{
+			"a card of a district that has no locations",
+			func(c *[]content.EncounterCard) { (*c)[0].District = "atlantis" },
+			[]string{"university-1", "atlantis"},
+		},
+		{
+			"two cards with the same id",
+			func(c *[]content.EncounterCard) { (*c)[1].ID = "university-1" },
+			[]string{"duplicate", "university-1"},
+		},
+		{
+			"a card without id",
+			func(c *[]content.EncounterCard) { (*c)[0].ID = "" },
+			[]string{"encounter cards", "id"},
+		},
+		{
+			"an entry without text",
+			func(c *[]content.EncounterCard) { (*c)[0].Entries[0].Text = "" },
+			[]string{"university-1", "library", "text"},
+		},
+		{
+			"an effect of an unknown type",
+			func(c *[]content.EncounterCard) { (*c)[0].Entries[0].Effects[0].Type = "teleport" },
+			[]string{"university-1", "library", "teleport"},
+		},
+		{
+			"a gain of an unknown stat",
+			func(c *[]content.EncounterCard) { (*c)[0].Entries[0].Effects[0].Stat = "luck" },
+			[]string{"university-1", "library", "luck"},
+		},
+		{
+			"a loss of zero",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects[0] = content.Effect{Type: content.EffectLose, Stat: content.StatStamina}
+			},
+			[]string{"university-1", "library", "amount"},
+		},
+		{
+			"a pending effect without text",
+			func(c *[]content.EncounterCard) { (*c)[1].Entries[0].Effects[0].Text = "" },
+			[]string{"waterfront-1", "docks", "text"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cards := validCards()
+			test.break_(&cards)
+
+			_, err := loadedWithLocations(t).WithEncounters(districtOf, cards)
+
+			if err == nil {
+				t.Fatal("WithEncounters returned no error, want one")
+			}
+			for _, want := range test.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %q, want it to mention %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestPendingEffectsListsEveryPendingEffectInContentOrder(t *testing.T) {
+	loaded, err := loadedWithLocations(t).WithEncounters(districtOf, validCards())
+	if err != nil {
+		t.Fatalf("WithEncounters returned error: %v", err)
+	}
+
+	want := []content.PendingEffect{{Card: "waterfront-1", Location: "docks", Text: "Draw 1 Spell."}}
+	if got := loaded.PendingEffects(); !slices.Equal(got, want) {
+		t.Errorf("pending effects = %v, want %v", got, want)
+	}
+}
+
+func TestWithEncountersFailsOnADistrictOfSomethingThatIsNotALocation(t *testing.T) {
+	_, err := loadedWithLocations(t).WithEncounters(map[string]string{"streets": "university"}, validCards())
+
+	if err == nil || !strings.Contains(err.Error(), "streets") {
+		t.Errorf("error = %v, want one naming %q", err, "streets")
+	}
+}
+
+func TestDistrictOfTellsWhereALocationIs(t *testing.T) {
+	loaded, err := loadedWithLocations(t).WithEncounters(districtOf, validCards())
+	if err != nil {
+		t.Fatalf("WithEncounters returned error: %v", err)
+	}
+
+	for location, want := range map[string]string{"library": "university", "docks": "waterfront", "streets": ""} {
+		if got := loaded.DistrictOf(location); got != want {
+			t.Errorf("district of %q = %q, want %q", location, got, want)
+		}
+	}
+}
