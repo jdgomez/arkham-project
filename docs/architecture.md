@@ -99,7 +99,7 @@ The Go structs are the source of truth for the contract. TypeScript types are ge
 ### D13 - Content as YAML, loaded strictly
 _2026-11-08_
 
-Game content lives in `content/` as YAML, one file per content type, loaded by the back end at start-up. YAML reads better for long card texts in PR diffs. Strictness comes from the loader: unknown or misspelled fields are errors, and a validation test over all of `content/` (cross references exist, values in range) runs on every PR.
+Game content lives in `content/` as YAML, one file per content type, loaded by the back end at start-up. YAML reads better for long card texts in PR diffs. Strictness comes from the loader: unknown or misspelled fields are errors, and a validation test over all of `content/` (cross references exist, values in range) runs on every PR. A required key whose zero value is legitimate (e.g. `clues: 0`) is enforced by the loader (`contentyaml`), not by `content.New`: only the loader can tell a missing or null key from a zero, and the domain types stay plain values. _(2026-12-14)_
 
 Content ids are human-readable slugs (e.g. `library`, `miskatonic-u-streets`), unique per content type and stable once used. Content is hand-written and reviewed in diffs, so references must read on their own; a misspelled slug fails validation while a wrong number would silently point at another item; expansion sets add ids without a global sequence; saves and the action log (D14) stay readable and do not depend on file order. Entities created at runtime (games, and users in Phase 4) get generated ids (UUIDs) when they arrive.
 
@@ -111,6 +111,18 @@ A saved game is the seed plus the ordered list of Actions, together with the eng
 Risk: a rule change can make an old save incompatible; the stored engine version makes that detectable.
 
 All randomness (dice, shuffles) comes from a deterministic generator seeded with the game's seed, and the Game State holds the position in that random sequence, so replaying the same Actions gives the same dice. Nothing in the engine draws from a global or time-based source. _(2026-12-13)_
+
+Refinement _(2026-12-14)_: the generator is `math/rand/v2` PCG seeded from the game seed, with a separate stream per deck (first shuffle of the deck of the i-th district in sorted order: `PCG(seed, i)`) and a separate stream per reshuffle (`PCG(seed, number of encounters drawn so far + 1000)`), so a new deck or a new draw never shifts the dice of another. See `backend/internal/engine/encounter_draw.go`.
+
+### D18 - The engine takes content as an argument
+_2026-12-14_
+
+`engine.Apply` and `engine.AvailableActions` take `content.Content` as their first argument. The Game State stores ids only (investigators, locations, cards), never copies of content, so saves (D14) stay small and content changes are not frozen into old games.
+
+### D19 - Investigator abilities are display-only content for now
+_2026-12-14_
+
+An investigator's ability (name and text) is display-only content in YAML. Where the mechanics (and possibly the text) live is decided when abilities are implemented (milestone B, S7).
 
 ## Front end
 
@@ -133,6 +145,7 @@ _2026-11-08_
 - **TDD:** the executor works one acceptance criterion at a time: a test that fails for the right reason, the least code that makes it pass, then refactor while green - never all the tests of a slice first and the code after (`tdd` skill). The reviewer checks that the new tests fail without the change (red check) and that no test was weakened, skipped or deleted without justification. The red check counts only assertion failures: a test that introduces new symbols starts from compiling stubs, so a build failure is never accepted as red.
 - **Engine:** table-driven unit tests per rule, plus seed-based scenario tests that play a scripted sequence of Actions and check the resulting Game State. Scenario tests double as readable rule stories.
 - **Randomness in tests** _(2026-12-13)_: the engine takes its source of dice and shuffles as an injectable seam. Rule tests inject fixed values and state them explicitly ("rolls 5, 2, 6"), never a seed that happens to produce them; scenario tests use the real seeded source, so they catch any change in how randomness is consumed.
+- **Guard tests** _(2026-12-14)_: a test that an action must be rejected (or that something stays unchanged) passes against a do-nothing stub, so it is proven red against a permissive stub that does the forbidden thing. No exception to the red rule is needed.
 - **Content:** the validation test of D13.
 - **Front end:** few component tests; Playwright E2E tests per milestone for the main player paths.
 - **Manual testing:** anything not covered by functional or Playwright tests is tested by hand by the owner, who flags what is worth automating.

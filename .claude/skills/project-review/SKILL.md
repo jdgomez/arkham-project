@@ -1,6 +1,6 @@
 ---
 name: project-review
-description: arkham-project review rules - what tdd-reviewer checks on every pull request of this project, beyond what its linters catch. Built from the decision record (docs/architecture.md, D1-D17).
+description: arkham-project review rules - what tdd-reviewer checks on every pull request of this project, beyond what its linters catch. Built from the decision record (docs/architecture.md, D1-D19).
 ---
 
 # arkham-project review rules
