@@ -150,3 +150,22 @@ func TestACostlessChoiceIsAlwaysOffered(t *testing.T) {
 		t.Errorf("available actions = %v, want %v", got, want)
 	}
 }
+
+// Guard: a decision whose effects fail is an error and the game is returned
+// as it was, with the choice still pending.
+func TestADecisionThatFailsKeepsTheChoicePending(t *testing.T) {
+	broken := content.Effect{
+		Type: content.EffectChoice, Text: "Go?", Cost: 0,
+		OnDecline: []content.Effect{{Type: content.EffectMove, To: "nowhere"}},
+	}
+	game := offered(t, 6, broken)
+
+	got, err := engine.Apply(loadContent(t), game, decline)
+
+	if err == nil {
+		t.Fatal("Apply returned no error, want one")
+	}
+	if got.Choice == nil || got.Choice.Text != "Go?" {
+		t.Errorf("choice = %+v, want the pending choice \"Go?\"", got.Choice)
+	}
+}

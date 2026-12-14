@@ -148,6 +148,7 @@ func choiceActions(game Game) []Action {
 // Rulebook: "Arkham Encounters" - when a card lets you pay for an outcome, you
 // may decline; you cannot pay more money than you have.
 func resolveChoice(loaded content.Content, game Game, action Action) (Game, error) {
+	original := game
 	choice := *game.Choice
 	game.Choice = nil
 	effects := choice.OnDecline
@@ -157,7 +158,7 @@ func resolveChoice(loaded content.Content, game Game, action Action) (Game, erro
 	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
 	game, err := ApplyEffectsWithDice(loaded, dice, game, choice.Investigator, effects)
 	if err != nil {
-		return game, err
+		return original, err
 	}
 	game.Rolls = dice.rolled
 	if game.Phase == PhaseArkhamEncounters && game.Choice == nil {

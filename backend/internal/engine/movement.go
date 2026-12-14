@@ -87,6 +87,9 @@ func passMovementTo(loaded content.Content, game Game, id string, atStart bool) 
 	game.Events = slices.Clone(game.Events)
 	for ; atStart || id != game.FirstPlayer; atStart = false {
 		index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+		if index < 0 {
+			return game, fmt.Errorf("passing movement: %q: %w", id, ErrUnknownInvestigator)
+		}
 		if !game.Investigators[index].Delayed {
 			game.Active = id
 			return game, nil

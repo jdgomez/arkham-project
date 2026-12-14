@@ -107,7 +107,17 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 	}
 	// The view carries the events since the player's last Action, so each
 	// Action starts from none.
+	original := game
 	game.Events = nil
+	next, err := step(loaded, game, action)
+	if err != nil {
+		return original, err
+	}
+	return next, nil
+}
+
+// step carries out an available Action on the game.
+func step(loaded content.Content, game Game, action Action) (Game, error) {
 	switch action.Type {
 	case ActionShiftSlider:
 		return shiftSlider(game, action), nil

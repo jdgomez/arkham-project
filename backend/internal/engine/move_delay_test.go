@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -152,5 +153,21 @@ func TestADelayedInvestigatorMissesOnlyOneMovement(t *testing.T) {
 	}
 	if len(got.Events) != 0 {
 		t.Errorf("events = %q, want none: Mandy is not Delayed any more", got.Events)
+	}
+}
+
+// Guard: a first player who is not in the game is an error, not a crash.
+func TestBeginningMovementWithAnUnknownFirstPlayerFails(t *testing.T) {
+	game := demoGame(t)
+	game.Active = "ghost"
+	game.FirstPlayer = "ghost"
+
+	got, err := engine.Apply(loadContent(t), game, done)
+
+	if !errors.Is(err, engine.ErrUnknownInvestigator) {
+		t.Errorf("error = %v, want ErrUnknownInvestigator", err)
+	}
+	if got.Phase != engine.PhaseUpkeep {
+		t.Errorf("phase = %q, want %q unchanged", got.Phase, engine.PhaseUpkeep)
 	}
 }
