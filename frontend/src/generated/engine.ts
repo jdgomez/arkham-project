@@ -144,6 +144,10 @@ export interface Game {
    */
   lastCheck?: CheckRecord;
   /**
+   * Rolls counts the dice rolled so far, so the seed gives each die its face.
+   */
+  rolls: number /* int */;
+  /**
    * Decks holds the cards of each district's encounter deck, top card first.
    */
   decks: { [key: string]: string[]};

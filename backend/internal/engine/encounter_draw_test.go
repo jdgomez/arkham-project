@@ -117,7 +117,8 @@ func TestTheDrawnEntryIsAppliedToItsInvestigatorOnly(t *testing.T) {
 			if len(effects) == 0 {
 				t.Fatalf("no effects found for %+v", record)
 			}
-			expected, err := engine.ApplyEffects(loaded, before, id, effects)
+			// The seeded dice of the demo game roll 5, 5, 2, 6, 2 for Michael's check.
+			expected, err := engine.ApplyEffectsWithDice(loaded, &fixedDice{faces: []int{5, 5, 2, 6, 2}}, before, id, effects)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -196,9 +197,8 @@ func TestAnInvestigatorInAStreetDoesNotDraw(t *testing.T) {
 // The player sees the entry's text, then the changes it applied, then what was
 // not applied yet. Turn 1 of the demo seed: Mandy draws miskatonic-u-5 at the
 // library (lose 1 Sanity), Michael draws merchant-district-3 at the river docks
-// (a pending effect).
+// (a Will check that passes with the seeded dice).
 func TestADrawnEncounterReportsItsTextAndItsChangesAsEvents(t *testing.T) {
-	loaded := loadContent(t)
 	tests := []struct {
 		name  string
 		draws int
@@ -219,10 +219,9 @@ func TestADrawnEncounterReportsItsTextAndItsChangesAsEvents(t *testing.T) {
 			events := viewOf(t, play(t, actions...)).Events
 			want := test.want
 			if test.name == "michael" {
-				entry := entryEffects(loaded, engine.EncounterRecord{Card: "merchant-district-3", Location: "river-docks"})
+				// The Will (+1) check passes with the seeded dice, so only the text shows.
 				want = []string{
 					"Michael McGlen draws: As you gaze at the waves, you feel a strange urge to throw yourself into the watery embrace of the ocean. Make a Will (+1) check to avoid being lost in time and space.",
-					"effect not implemented yet: " + entry[0].Text,
 				}
 			}
 			if !slices.Equal(events, want) {
@@ -259,5 +258,22 @@ func TestArkhamEncountersIsSkippedAtOnceWhenNobodyIsInALocation(t *testing.T) {
 
 	if game.Phase != engine.PhaseOtherWorldEncounters {
 		t.Errorf("phase = %q, want %q", game.Phase, engine.PhaseOtherWorldEncounters)
+	}
+}
+
+// Plan S5: the roll is the same on every run of the demo seed. Turn 1: Mandy
+// draws miskatonic-u-5 (no check), then Michael draws merchant-district-3 at the
+// river docks: a Will (+1) check, and the seeded dice decide his roll.
+func TestTheDemoSeedRollsTheSameCheckOnEveryRun(t *testing.T) {
+	want := engine.CheckRecord{
+		Investigator: "michael-mcglen", Skill: "will", Dice: []int{5, 5, 2, 6, 2}, Successes: 3, Passed: true,
+	}
+	for run := 1; run <= 2; run++ {
+		game := play(t, done, done, endMovement, endMovement, drawEncounter, drawEncounter)
+
+		got := viewOf(t, game).LastCheck
+		if got == nil || !reflect.DeepEqual(*got, want) {
+			t.Errorf("run %d: last check = %+v, want %+v", run, got, want)
+		}
 	}
 }

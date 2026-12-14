@@ -108,10 +108,12 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 			game.Events = append(game.Events, fmt.Sprintf("%s: lose %d %s", name, effect.Amount, statName(effect.Stat)))
 		}
 	}
-	game, err := ApplyEffects(loaded, game, state.ID, entry.Effects)
+	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
+	game, err := ApplyEffectsWithDice(loaded, dice, game, state.ID, entry.Effects)
 	if err != nil {
 		return game, err
 	}
+	game.Rolls = dice.rolled
 	return advanceWhenNobodyEncounters(loaded, game), nil
 }
 
@@ -142,3 +144,22 @@ func statName(stat content.Stat) string {
 	}
 	return string(stat)
 }
+
+// rollStream keeps the random streams of dice apart from those of the decks.
+const rollStream = 2000
+
+// seededDice rolls the same faces on every run of a game: each die depends only
+// on the seed and on how many dice the game has rolled before.
+type seededDice struct {
+	seed   int64
+	rolled int
+}
+
+// Roll returns the next die of the game, from 1 to 6.
+func (d *seededDice) Roll() int {
+	source := rand.New(rand.NewPCG(uint64(d.seed), uint64(d.rolled)+rollStream))
+	d.rolled++
+	return source.IntN(diceFaces) + 1
+}
+
+const diceFaces = 6

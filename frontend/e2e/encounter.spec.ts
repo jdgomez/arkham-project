@@ -22,8 +22,6 @@ test('the player sees each investigator encounter text, the applied changes and 
   await page.getByRole('button', { name: 'Draw encounter' }).click();
   await expect(events.getByText('Mandy Thompson draws')).toHaveCount(0);
   await expect(events.getByText('Michael McGlen draws: As you gaze at the waves')).toBeVisible();
-  await expect(
-    events.getByText(/^effect not implemented yet: As you gaze at the waves/),
-  ).toBeVisible();
+  await expect(events.getByText(/^effect not implemented yet/)).toHaveCount(0);
   await expect(michael.getByText('Sanity: 3/3')).toBeVisible();
 });

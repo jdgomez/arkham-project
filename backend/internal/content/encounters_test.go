@@ -118,6 +118,25 @@ func TestWithEncountersFailsOnInvalidCards(t *testing.T) {
 			func(c *[]content.EncounterCard) { (*c)[1].Entries[0].Effects[0].Text = "" },
 			[]string{"waterfront-1", "docks", "text"},
 		},
+		{
+			"a check of an unknown skill",
+			func(c *[]content.EncounterCard) { (*c)[0].Entries[0].Effects[0] = validCheck("charm", 1, nil) },
+			[]string{"university-1", "library", "charm"},
+		},
+		{
+			"a check that needs no successes",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects[0] = validCheck(content.SkillLore, 0, nil)
+			},
+			[]string{"university-1", "library", "required"},
+		},
+		{
+			"a check whose failure branch has an effect of an unknown type",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects[0] = validCheck(content.SkillLore, 1, []content.Effect{{Type: "teleport"}})
+			},
+			[]string{"university-1", "library", "teleport"},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -168,5 +187,35 @@ func TestDistrictOfTellsWhereALocationIs(t *testing.T) {
 		if got := loaded.DistrictOf(location); got != want {
 			t.Errorf("district of %q = %q, want %q", location, got, want)
 		}
+	}
+}
+
+// validCheck is a check of the skill that needs the given successes and whose
+// failure branch is onFailure; passing it gains 1 Clue.
+func validCheck(skill content.Skill, required int, onFailure []content.Effect) content.Effect {
+	return content.Effect{
+		Type: content.EffectCheck, Skill: skill, Modifier: -1, Required: required,
+		OnSuccess: []content.Effect{{Type: content.EffectGain, Stat: content.StatClues, Amount: 1}},
+		OnFailure: onFailure,
+	}
+}
+
+func TestWithEncountersAcceptsACheckAndListsThePendingEffectInsideItsBranches(t *testing.T) {
+	cards := validCards()
+	cards[0].Entries[0].Effects = []content.Effect{
+		validCheck(content.SkillWill, 1, []content.Effect{{Type: content.EffectPending, Text: "Lost in time and space."}}),
+	}
+
+	loaded, err := loadedWithLocations(t).WithEncounters(districtOf, cards)
+
+	if err != nil {
+		t.Fatalf("WithEncounters returned error: %v", err)
+	}
+	want := []content.PendingEffect{
+		{Card: "university-1", Location: "library", Text: "Lost in time and space."},
+		{Card: "waterfront-1", Location: "docks", Text: "Draw 1 Spell."},
+	}
+	if got := loaded.PendingEffects(); !slices.Equal(got, want) {
+		t.Errorf("pending effects = %v, want %v", got, want)
 	}
 }

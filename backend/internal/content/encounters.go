@@ -174,6 +174,8 @@ func validateEffect(effect Effect) error {
 		if effect.Text == "" {
 			return errors.New("pending effect has no text")
 		}
+	case EffectCheck:
+		return validateCheck(effect)
 	default:
 		return fmt.Errorf("unknown effect type %q", effect.Type)
 	}
@@ -196,12 +198,41 @@ func (c Content) PendingEffects() []PendingEffect {
 	var pending []PendingEffect
 	for _, card := range c.encounters {
 		for _, entry := range card.Entries {
-			for _, effect := range entry.Effects {
-				if effect.Type == EffectPending {
-					pending = append(pending, PendingEffect{Card: card.ID, Location: entry.Location, Text: effect.Text})
-				}
+			for _, text := range pendingTexts(entry.Effects) {
+				pending = append(pending, PendingEffect{Card: card.ID, Location: entry.Location, Text: text})
 			}
 		}
 	}
 	return pending
+}
+
+// pendingTexts is the text of every pending effect, including those inside the
+// branches of a check.
+func pendingTexts(effects []Effect) []string {
+	var texts []string
+	for _, effect := range effects {
+		if effect.Type == EffectPending {
+			texts = append(texts, effect.Text)
+		}
+		texts = append(texts, pendingTexts(effect.OnSuccess)...)
+		texts = append(texts, pendingTexts(effect.OnFailure)...)
+	}
+	return texts
+}
+
+func validateCheck(effect Effect) error {
+	if !slices.Contains([]Skill{SkillSpeed, SkillSneak, SkillFight, SkillWill, SkillLore, SkillLuck}, effect.Skill) {
+		return fmt.Errorf("check of unknown skill %q", effect.Skill)
+	}
+	if effect.Required < 1 {
+		return fmt.Errorf("check of %s needs required successes of at least 1, has %d", effect.Skill, effect.Required)
+	}
+	for _, branch := range [][]Effect{effect.OnSuccess, effect.OnFailure} {
+		for _, inner := range branch {
+			if err := validateEffect(inner); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
