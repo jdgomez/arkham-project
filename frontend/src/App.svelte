@@ -5,7 +5,6 @@
   import { fetchGame, sendAction } from './api';
   import { DemoGameID, type Action, type PlayerView } from './generated/engine';
 
-  const RecentEvents = 10;
   let view = $state<PlayerView>();
   let error = $state<Error>();
   // One request at a time: the Actions stay disabled until the answer arrives, so a late response never overwrites a newer one.
@@ -52,7 +51,7 @@
   {#if view.events.length > 0}
     <h2>Recent events</h2>
     <ul aria-label="Recent events">
-      {#each view.events.slice(-RecentEvents) as event, i (i)}
+      {#each view.events as event, i (i)}
         <li>{event}</li>
       {/each}
     </ul>

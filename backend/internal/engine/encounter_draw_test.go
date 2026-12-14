@@ -220,10 +220,10 @@ func TestADrawnEncounterReportsItsTextAndItsChangesAsEvents(t *testing.T) {
 			want := test.want
 			if test.name == "michael" {
 				entry := entryEffects(loaded, engine.EncounterRecord{Card: "merchant-district-3", Location: "river-docks"})
-				want = append(append([]string{}, test.want...), "Mandy Thompson draws: A book in a dark corner of the library whispers terrible things to you. You lose 1 Sanity.",
-					"Mandy Thompson: lose 1 Sanity",
+				want = []string{
 					"Michael McGlen draws: As you gaze at the waves, you feel a strange urge to throw yourself into the watery embrace of the ocean. Make a Will (+1) check to avoid being lost in time and space.",
-					"effect not implemented yet: "+entry[0].Text)
+					"effect not implemented yet: " + entry[0].Text,
+				}
 			}
 			if !slices.Equal(events, want) {
 				t.Errorf("events = %q, want %q", events, want)
