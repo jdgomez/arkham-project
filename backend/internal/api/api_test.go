@@ -139,7 +139,10 @@ func TestSimultaneousActionsAreAllApplied(t *testing.T) {
 		post(server, "/games/demo/actions", `{"type":"End movement"}`)
 		post(server, "/games/demo/actions", `{"type":"End movement"}`)
 		post(server, "/games/demo/actions", `{"type":"Draw encounter"}`)
+		// A failed check waits for Mandy's ability or the roll; there is nothing to keep when the check passed.
+		post(server, "/games/demo/actions", `{"type":"Keep roll"}`)
 		post(server, "/games/demo/actions", `{"type":"Draw encounter"}`)
+		post(server, "/games/demo/actions", `{"type":"Keep roll"}`)
 		var wg sync.WaitGroup
 		for range burst {
 			wg.Add(1)

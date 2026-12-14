@@ -33,11 +33,25 @@ type Sliders struct {
 	LoreLuck   SliderPair `json:"loreLuck" yaml:"lore_luck"`
 }
 
+// AbilityRule names the rule the engine applies for an investigator's ability.
+// An empty rule is a display-only ability.
+type AbilityRule string
+
+// The ability rules the engine knows.
+const (
+	// AbilityRerollFailedDice: once per turn, after a skill check, re-roll the
+	// dice that did not succeed.
+	AbilityRerollFailedDice AbilityRule = "reroll-failed-dice"
+	// AbilityReduceStaminaLoss: every Stamina loss is reduced by 1, to a minimum of 0.
+	AbilityReduceStaminaLoss AbilityRule = "reduce-stamina-loss"
+)
+
 // Ability is the special ability of an investigator. The text is for display;
-// the rules that apply it are not part of the content.
+// the rule says which mechanic the engine applies.
 type Ability struct {
-	Name string `json:"name" yaml:"name"`
-	Text string `json:"text" yaml:"text"`
+	Name string      `json:"name" yaml:"name"`
+	Text string      `json:"text" yaml:"text"`
+	Rule AbilityRule `json:"rule" yaml:"rule"`
 }
 
 // Investigator is a playable character, as printed on their sheet.
@@ -237,6 +251,11 @@ func validateSheet(investigator Investigator) error {
 		if stat.value < 0 {
 			return fmt.Errorf("%s: %s is %d, want 0 or more", investigator.ID, stat.name, stat.value)
 		}
+	}
+	switch investigator.Ability.Rule {
+	case "", AbilityRerollFailedDice, AbilityReduceStaminaLoss:
+	default:
+		return fmt.Errorf("%s: ability has the unknown rule %q", investigator.ID, investigator.Ability.Rule)
 	}
 	pairs := []struct {
 		name string

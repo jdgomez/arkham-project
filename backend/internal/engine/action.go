@@ -76,6 +76,9 @@ var phaseOrder = []Phase{
 
 // AvailableActions lists what the player can do in the game.
 func AvailableActions(loaded content.Content, game Game) []Action {
+	if game.Pending != nil {
+		return []Action{{Type: ActionUseAbility}, {Type: ActionKeepRoll}}
+	}
 	if game.Phase == PhaseUpkeep && game.Active != "" {
 		return upkeepActions(game)
 	}
@@ -107,6 +110,8 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 		return endMovementOf(loaded, game)
 	case ActionEncounter:
 		return drawEncounterOf(loaded, game)
+	case ActionUseAbility, ActionKeepRoll:
+		return resumeCheckOf(loaded, game, action.Type == ActionUseAbility)
 	case ActionDone:
 		return finishUpkeepOf(game), nil
 	default:

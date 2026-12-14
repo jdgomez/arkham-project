@@ -36,6 +36,8 @@ type Game struct {
 	Decks map[string][]string `json:"decks"`
 	// Encounters is every encounter resolved so far, in order.
 	Encounters []EncounterRecord `json:"encounters"`
+	// Pending is a skill check waiting for the player to use an ability or keep the roll.
+	Pending *PendingCheck `json:"pendingCheck"`
 }
 
 // EncounterRecord says which card an investigator drew in an encounter.
@@ -59,6 +61,9 @@ type InvestigatorState struct {
 	Focus      int            `json:"focus"`
 	FocusSpent int            `json:"focusSpent"`
 	MovesSpent int            `json:"movesSpent"`
+	// AbilityUsedTurn is the turn the investigator last used a once-per-turn
+	// ability; 0 means never.
+	AbilityUsedTurn int `json:"abilityUsedTurn"`
 }
 
 // SliderSettings is the position of each slider pair, counted from 0 (the first

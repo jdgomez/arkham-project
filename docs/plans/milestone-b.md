@@ -133,10 +133,10 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Class:** behavior
 - **Blocked by:** S5
 - **Acceptance criteria:**
-  - [ ] Given a roll with failed dice and Mandy's ability available, then the player can use it as her sheet says, the failed dice are re-rolled and the use is spent for its period (seam: randomness source, table)
-  - [ ] Given Mandy's ability already spent, then it is not offered again until her sheet allows (seam: engine)
-  - [ ] Given a Stamina loss for Michael, when applied, then it is reduced as his sheet says (seam: engine, table)
-  - [ ] Given the app, when the player uses Mandy's re-roll, then they see the new dice and outcome (seam: E2E)
+  - [x] Given a roll with failed dice and Mandy's ability available, then the player can use it as her sheet says, the failed dice are re-rolled and the use is spent for its period (seam: randomness source, table)
+  - [x] Given Mandy's ability already spent, then it is not offered again until her sheet allows (seam: engine)
+  - [x] Given a Stamina loss for Michael, when applied, then it is reduced as his sheet says (seam: engine, table)
+  - [x] Given the app, when the player uses Mandy's re-roll, then they see the new dice and outcome (seam: E2E)
 
 ### S8: Choices, moving and Delayed in encounters
 

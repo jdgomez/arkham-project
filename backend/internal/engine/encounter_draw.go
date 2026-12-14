@@ -109,7 +109,19 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 		}
 	}
 	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
-	game, err := ApplyEffectsWithDice(loaded, dice, game, state.ID, entry.Effects)
+	game, err := BeginEffects(loaded, dice, game, state.ID, entry.Effects)
+	if err != nil {
+		return game, err
+	}
+	game.Rolls = dice.rolled
+	return advanceWhenNobodyEncounters(loaded, game), nil
+}
+
+// resumeCheckOf settles the check that waits with the game's seeded dice and
+// goes on with the encounters.
+func resumeCheckOf(loaded content.Content, game Game, useAbility bool) (Game, error) {
+	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
+	game, err := ResumeCheck(loaded, dice, game, useAbility)
 	if err != nil {
 		return game, err
 	}
@@ -123,7 +135,7 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 // Rulebook: "Turn Sequence" - each phase is resolved investigator by
 // investigator; the next phase begins after the last one.
 func advanceWhenNobodyEncounters(loaded content.Content, game Game) Game {
-	if _, ok := nextToEncounter(loaded, game); ok {
+	if _, ok := nextToEncounter(loaded, game); ok || game.Pending != nil {
 		return game
 	}
 	game.Phase = PhaseOtherWorldEncounters
