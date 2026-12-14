@@ -214,6 +214,38 @@ func TestLoadFailsOnAnInvestigatorWithoutARequiredKey(t *testing.T) {
 	}
 }
 
+func TestLoadFailsOnAnInvestigatorWithANullRequiredKey(t *testing.T) {
+	tests := []struct{ key, line, null string }{
+		{"focus", "  focus: 2\n", "  focus: ~\n"},
+		{"focus", "  focus: 2\n", "  focus:\n"},
+		{"clues", "  clues: 4\n", "  clues: null\n"},
+		{"money", "  money: 6\n", "  money:\n"},
+		{"sanity", "  sanity: 5\n", "  sanity: ~\n"},
+		{"stamina", "  stamina: 5\n", "  stamina:\n"},
+	}
+	for _, test := range tests {
+		t.Run("an investigator with a null "+test.key+" fails naming it ("+strings.TrimSpace(test.null)+")", func(t *testing.T) {
+			sheet := validInvestigatorYAML("starting_location: library")
+			if !strings.Contains(sheet, test.line) {
+				t.Fatalf("fixture has no line %q", test.line)
+			}
+			files := validFiles()
+			files["investigators.yaml"] = &fstest.MapFile{Data: []byte(strings.Replace(sheet, test.line, test.null, 1))}
+
+			_, err := contentyaml.Load(files)
+
+			if err == nil {
+				t.Fatalf("Load returned no error, want one about the null %s", test.key)
+			}
+			for _, want := range []string{"mandy", test.key} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %q, want it to name %q", err, want)
+				}
+			}
+		})
+	}
+}
+
 var contentFiles = []string{"locations.yaml", "streets.yaml", "investigators.yaml", "ancient-ones.yaml"}
 
 func TestLoadFailsOnAFileWithNoEntries(t *testing.T) {

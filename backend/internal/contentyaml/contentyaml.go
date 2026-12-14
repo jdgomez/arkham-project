@@ -68,8 +68,8 @@ func decodeFile[T any](files fs.FS, name string) ([]T, error) {
 // cannot be told from a zero once decoded and is checked in the YAML itself.
 var requiredSheetKeys = []string{"sanity", "stamina", "focus", "money", "clues"}
 
-// requireKeys fails when an entry of the file lacks one of the keys, naming the
-// entry and the key.
+// requireKeys fails when an entry of the file lacks one of the keys or gives it
+// a null value (`~` or an empty value), naming the entry and the key.
 func requireKeys(files fs.FS, name string, keys []string) error {
 	data, err := fs.ReadFile(files, name)
 	if err != nil {
@@ -81,8 +81,12 @@ func requireKeys(files fs.FS, name string, keys []string) error {
 	}
 	for i, entry := range entries {
 		for _, key := range keys {
-			if _, ok := entry[key]; !ok {
+			value, ok := entry[key]
+			if !ok {
 				return fmt.Errorf("%s: entry %d (%v) has no %s", name, i+1, entry["id"], key)
+			}
+			if value == nil {
+				return fmt.Errorf("%s: entry %d (%v) has a null %s", name, i+1, entry["id"], key)
 			}
 		}
 	}
