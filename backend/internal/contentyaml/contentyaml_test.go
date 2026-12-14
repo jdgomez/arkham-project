@@ -423,7 +423,7 @@ func TestEncounterEntriesCarryTheTextsAndEffectsOfThePhotos(t *testing.T) {
 					real = append(real, effect)
 				}
 			}
-			if !slices.Equal(real, test.real) {
+			if !slices.EqualFunc(real, test.real, func(a, b content.Effect) bool { return reflect.DeepEqual(a, b) }) {
 				t.Errorf("real effects = %v, want %v", real, test.real)
 			}
 		})

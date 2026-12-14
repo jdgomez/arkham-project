@@ -1,0 +1,65 @@
+package engine_test
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/jdgomez/arkham-project/backend/internal/content"
+	"github.com/jdgomez/arkham-project/backend/internal/engine"
+)
+
+// Rulebook: "Skill Checks" - roll dice equal to the skill plus the modifier; each
+// 5 or 6 is a success. Mandy at Lore/Luck position 2 has Lore 3; Michael at
+// position 3 has Lore 3.
+func TestACheckEffectAppliesTheBranchTheDiceDecide(t *testing.T) {
+	check := content.Effect{
+		Type: content.EffectCheck, Skill: content.SkillLore, Modifier: -1, Required: 1,
+		OnSuccess: []content.Effect{{Type: content.EffectGain, Stat: content.StatClues, Amount: 1}},
+		OnFailure: []content.Effect{{Type: content.EffectLose, Stat: content.StatSanity, Amount: 1}},
+	}
+	tests := []struct {
+		name         string
+		investigator string
+		loreLuck     int
+		faces        []int
+		want         func(*engine.InvestigatorState)
+	}{
+		{"Mandy rolls 5, 2 and the success branch applies", "mandy-thompson", 2, []int{5, 2},
+			func(s *engine.InvestigatorState) { s.Clues = 5 }},
+		{"Mandy rolls 4, 2 and the failure branch applies", "mandy-thompson", 2, []int{4, 2},
+			func(s *engine.InvestigatorState) { s.Sanity = 4 }},
+		{"Michael rolls 5, 2 and the success branch applies", "michael-mcglen", 3, []int{5, 2},
+			func(s *engine.InvestigatorState) { s.Clues = 1 }},
+		{"Michael rolls 4, 2 and the failure branch applies", "michael-mcglen", 3, []int{4, 2},
+			func(s *engine.InvestigatorState) { s.Sanity = 2 }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := demoGame(t)
+			setLoreLuck(&game, test.investigator, test.loreLuck)
+			want := stateOfInvestigator(t, game, test.investigator)
+			test.want(&want)
+			dice := &fixedDice{faces: test.faces}
+
+			got, err := engine.ApplyEffectsWithDice(loadContent(t), dice, game, test.investigator, []content.Effect{check})
+
+			if err != nil {
+				t.Fatalf("ApplyEffectsWithDice returned error: %v", err)
+			}
+			if state := stateOfInvestigator(t, got, test.investigator); !reflect.DeepEqual(state, want) {
+				t.Errorf("investigator = %+v, want %+v", state, want)
+			}
+			if dice.rolled != 2 {
+				t.Errorf("rolled %d dice, want 2", dice.rolled)
+			}
+		})
+	}
+}
+
+func setLoreLuck(game *engine.Game, id string, position int) {
+	for i := range game.Investigators {
+		if game.Investigators[i].ID == id {
+			game.Investigators[i].Sliders.LoreLuck = position
+		}
+	}
+}

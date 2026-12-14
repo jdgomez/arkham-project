@@ -27,15 +27,36 @@ const (
 	EffectGain    EffectType = "gain"
 	EffectLose    EffectType = "lose"
 	EffectPending EffectType = "pending"
+	EffectCheck   EffectType = "check"
+)
+
+// Skill names a skill an effect can check.
+type Skill string
+
+// The skills a check can use.
+const (
+	SkillSpeed Skill = "speed"
+	SkillSneak Skill = "sneak"
+	SkillFight Skill = "fight"
+	SkillWill  Skill = "will"
+	SkillLore  Skill = "lore"
+	SkillLuck  Skill = "luck"
 )
 
 // Effect is one thing an encounter entry does. Gain and lose change Stat by
-// Amount; pending carries only Text.
+// Amount; pending carries only Text. A check rolls Skill plus Modifier dice,
+// needs Required successes and applies OnSuccess or OnFailure.
 type Effect struct {
 	Type   EffectType `json:"type" yaml:"type"`
 	Stat   Stat       `json:"stat,omitempty" yaml:"stat"`
 	Amount int        `json:"amount,omitempty" yaml:"amount"`
 	Text   string     `json:"text,omitempty" yaml:"text"`
+
+	Skill     Skill    `json:"skill,omitempty" yaml:"skill"`
+	Modifier  int      `json:"modifier,omitempty" yaml:"modifier"`
+	Required  int      `json:"required,omitempty" yaml:"required"`
+	OnSuccess []Effect `json:"onSuccess,omitempty" yaml:"on_success"`
+	OnFailure []Effect `json:"onFailure,omitempty" yaml:"on_failure"`
 }
 
 // EncounterEntry is what a card says for one location of its district.

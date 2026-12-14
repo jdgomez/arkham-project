@@ -111,14 +111,38 @@ export const EffectLose: EffectType = "lose";
  */
 export const EffectPending: EffectType = "pending";
 /**
+ * The effects the engine knows. Pending stands for everything it cannot apply
+ * yet: it keeps the original text so a later slice can turn it into a real one.
+ */
+export const EffectCheck: EffectType = "check";
+/**
+ * Skill names a skill an effect can check.
+ */
+export const SkillSpeed = "speed";
+export const SkillSneak = "sneak";
+export const SkillFight = "fight";
+export const SkillWill = "will";
+export const SkillLore = "lore";
+export const SkillLuck = "luck";
+/**
+ * The skills a check can use.
+ */
+export type Skill = typeof SkillSpeed | typeof SkillSneak | typeof SkillFight | typeof SkillWill | typeof SkillLore | typeof SkillLuck;
+/**
  * Effect is one thing an encounter entry does. Gain and lose change Stat by
- * Amount; pending carries only Text.
+ * Amount; pending carries only Text. A check rolls Skill plus Modifier dice,
+ * needs Required successes and applies OnSuccess or OnFailure.
  */
 export interface Effect {
   type: EffectType;
   stat: Stat;
   amount: number /* int */;
   text: string;
+  skill: Skill;
+  modifier: number /* int */;
+  required: number /* int */;
+  on_success: Effect[];
+  on_failure: Effect[];
 }
 /**
  * EncounterEntry is what a card says for one location of its district.

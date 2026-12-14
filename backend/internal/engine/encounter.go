@@ -19,6 +19,11 @@ var ErrUnknownInvestigator = errors.New("investigator is not in the game")
 // Rulebook: "Arkham Encounters" - Stamina and Sanity cannot exceed the maximum
 // printed on the investigator sheet.
 func ApplyEffects(loaded content.Content, game Game, id string, effects []content.Effect) (Game, error) {
+	return ApplyEffectsWithDice(loaded, nil, game, id, effects)
+}
+
+// ApplyEffectsWithDice is ApplyEffects with the dice a check effect rolls.
+func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id string, effects []content.Effect) (Game, error) {
 	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
 	if index < 0 {
 		return game, fmt.Errorf("applying effects: %q: %w", id, ErrUnknownInvestigator)
@@ -38,6 +43,12 @@ func ApplyEffects(loaded content.Content, game Game, id string, effects []conten
 			change(state, sheet, effect.Stat, -effect.Amount)
 		case content.EffectPending:
 			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
+		case content.EffectCheck:
+			var err error
+			if game, err = resolveCheck(loaded, dice, game, index, effect); err != nil {
+				return game, err
+			}
+			state = &game.Investigators[index]
 		default:
 			return game, fmt.Errorf("applying effects: unknown effect type %q", effect.Type)
 		}
@@ -58,4 +69,41 @@ func change(state *InvestigatorState, sheet content.Investigator, stat content.S
 	case content.StatClues:
 		state.Clues = max(state.Clues+delta, 0)
 	}
+}
+
+// skillValue is the investigator's value of a skill at their slider positions.
+func skillValue(sheet content.Investigator, state InvestigatorState, skill content.Skill) (int, error) {
+	skills, err := skillsAt(sheet.Sliders, state.Sliders)
+	if err != nil {
+		return 0, err
+	}
+	values := map[content.Skill]int{
+		content.SkillSpeed: skills.Speed, content.SkillSneak: skills.Sneak,
+		content.SkillFight: skills.Fight, content.SkillWill: skills.Will,
+		content.SkillLore: skills.Lore, content.SkillLuck: skills.Luck,
+	}
+	value, ok := values[skill]
+	if !ok {
+		return 0, fmt.Errorf("unknown skill %q", skill)
+	}
+	return value, nil
+}
+
+// resolveCheck rolls the check for the investigator at index and applies the
+// branch the dice decide.
+func resolveCheck(loaded content.Content, dice Dice, game Game, index int, effect content.Effect) (Game, error) {
+	if dice == nil {
+		return game, errors.New("applying effects: a check needs dice")
+	}
+	state := game.Investigators[index]
+	sheet, _ := loaded.Investigator(state.ID)
+	skill, err := skillValue(sheet, state, effect.Skill)
+	if err != nil {
+		return game, fmt.Errorf("applying effects: %w", err)
+	}
+	branch := effect.OnFailure
+	if RollCheck(dice, skill, effect.Modifier, effect.Required).Passed {
+		branch = effect.OnSuccess
+	}
+	return ApplyEffectsWithDice(loaded, dice, game, state.ID, branch)
 }
