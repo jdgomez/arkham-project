@@ -199,7 +199,11 @@
         - location: library
           text: You owe $4 in late fees for overdue library books. Pay them or go to the street!
           effects:
-            - {type: pending, text: "Pay $4 or move to the street."}
+            - type: choice
+              amount: 4
+              accept: []
+              decline:
+                - {type: move, to: miskatonic-u-streets}
         - location: science-building
           text: >-
             An occult professor asks you to hold a horrible statue (which he believes has certain

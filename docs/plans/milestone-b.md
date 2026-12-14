@@ -135,7 +135,7 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
   - [x] Given an entry "you may pay $X to ...", then the player can accept or decline; accepting with less than $X is not offered (seam: engine)
   - [x] Given an entry that moves the investigator to another area, when resolved, then the investigator is in that area (seam: engine)
   - [x] Given an investigator made Delayed, when the next Movement reaches them, then they do not move, the view has "<name>: skipped (delayed)", and they are no longer Delayed afterwards (seam: engine)
-  - [ ] Given the app, when an encounter offers a choice, then the player sees the options and the result of their pick (seam: E2E)
+  - [x] Given the app, when an encounter offers a choice, then the player sees the options and the result of their pick (seam: E2E)
 
 ### S9: Knocked unconscious and driven insane
 
