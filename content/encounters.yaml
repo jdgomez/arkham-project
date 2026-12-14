@@ -1,0 +1,248 @@
+# Arkham encounter decks, transcribed from the photos of the owner's Spanish
+# copy (cards 1-5 of each district) and translated into English (D13).
+# Effects the engine does not apply yet are "pending", with their text.
+- id: merchant-district
+  name: Merchant District
+  locations: [river-docks, the-unnamable, unvisited-isle]
+  cards:
+    - id: merchant-district-1
+      entries:
+        - location: river-docks
+          text: >-
+            You open some crates on the dock. Inside you find useful things; draw 2 Common Items.
+            Then make a Luck (-1) check. If you pass, you manage to escape without being seen.
+            If you fail, you are arrested and taken to the Police Station.
+          effects:
+            - {type: pending, text: "Draw 2 Common Items. Then make a Luck (-1) check. Pass: you escape without being seen. Fail: you are arrested and taken to the Police Station."}
+        - location: the-unnamable
+          text: >-
+            You find a mysterious manuscript in a dusty, battered bureau. If you read it, make a
+            Lore (-1) check. If you pass, draw 1 Spell. If you fail, the manuscript holds nothing
+            but the insane ramblings of a former tenant. You stay here next turn while you read it,
+            but you gain 2 Clue tokens.
+          effects:
+            - {type: pending, text: "Lore (-1) check. Pass: draw 1 Spell. Fail: you stay here next turn while you read the manuscript, but you gain 2 Clue tokens."}
+        - location: unvisited-isle
+          text: >-
+            You find a man examining some old bones. Pass a Sneak (-1) check to get close enough
+            to see what he is doing. At last he notices your presence and, impressed by your skill,
+            introduces himself as John Legrasse. Take his Ally card if it is available; otherwise he
+            will share his food with you. Return your Stamina and Sanity to their starting values.
+          effects:
+            - {type: pending, text: "Pass a Sneak (-1) check: take the John Legrasse Ally card if available, otherwise he shares his food. Return your Stamina and Sanity to their starting values."}
+    - id: merchant-district-2
+      entries:
+        - location: river-docks
+          text: >-
+            You notice a piece of wood floating in the water; it bears the name of a ship that sank
+            long ago. Touching it fills your mind with visions of the last moments of the drowned
+            passengers. Make a Speed (-1) check to throw it far from you. If you fail, you scream
+            and collapse on the ground, losing 1 Sanity.
+          effects:
+            - {type: pending, text: "Speed (-1) check. Fail: you lose 1 Sanity."}
+        - location: the-unnamable
+          text: >-
+            You see a flash of light in a crack. If you reach in, you must make a Luck (-1) check.
+            If you pass, draw 1 Unique Item. If you fail, you feel a sharp pain as sharp teeth sink
+            into your hand. You manage to shake it off, but not before losing 2 Stamina and 1 Sanity.
+          effects:
+            - {type: pending, text: "You may reach in: Luck (-1) check. Pass: draw 1 Unique Item. Fail: you lose 2 Stamina and 1 Sanity."}
+        - location: unvisited-isle
+          text: >-
+            The willows sway in a breeze you can neither hear nor feel, and for a few moments the
+            hatred these old trees feel for the invader who has entered their island brings you to
+            your knees. Pass a Will (-2) check or lose 3 Sanity.
+          effects:
+            - {type: pending, text: "Will (-2) check. Fail: you lose 3 Sanity."}
+    - id: merchant-district-3
+      entries:
+        - location: river-docks
+          text: >-
+            As you watch the waves you feel a strange need to throw yourself into the watery embrace
+            of the ocean. Make a Will (+1) check to avoid becoming lost in time and space.
+          effects:
+            - {type: pending, text: "Will (+1) check. Fail: you become lost in time and space."}
+        - location: the-unnamable
+          text: >-
+            You hear the scurrying and squeaking of a horde of rats running inside the walls.
+            Suddenly you realize they are moving to surround you. Pass a Speed (-1) check to reach
+            the front door; if you fail, you will become lost in time and space.
+          effects:
+            - {type: pending, text: "Speed (-1) check. Fail: you become lost in time and space."}
+        - location: unvisited-isle
+          text: >-
+            Looking up at the night sky from the island, you see constellations you have never seen
+            before. The whole night sky is different on this island! You lose 1 Sanity and gain
+            1 Clue token.
+          effects:
+            - {type: lose, stat: sanity, amount: 1}
+            - {type: gain, stat: clues, amount: 1}
+    - id: merchant-district-4
+      entries:
+        - location: river-docks
+          text: >-
+            Walking along the dock you see something floating in the water. You try to reach it;
+            make a Luck (-1) check. If you pass, you pull something useful out of the water: draw
+            1 Common Item. If you fail, you pull on a tentacle that immediately wraps around your
+            neck and drags you into the water and out to sea. You lose 1 Sanity and 3 Stamina
+            before you manage to break free.
+          effects:
+            - {type: pending, text: "Luck (-1) check. Pass: draw 1 Common Item. Fail: you lose 1 Sanity and 3 Stamina."}
+        - location: the-unnamable
+          text: >-
+            Pass a Luck (-1) check to find a hidden stash concealed in the wall of one of the
+            upstairs dormitories. Draw 1 Unique Item.
+          effects:
+            - {type: pending, text: "Pass a Luck (-1) check: draw 1 Unique Item."}
+        - location: unvisited-isle
+          text: >-
+            A group of hooded cultists are holding a meeting among the standing stones on the
+            island. Pass a Sneak (-1) check to find out what they are saying. You gain 2 Clue tokens.
+          effects:
+            - {type: pending, text: "Pass a Sneak (-1) check: you gain 2 Clue tokens."}
+    - id: merchant-district-5
+      entries:
+        - location: river-docks
+          text: >-
+            The stevedores are short of staff and offer you a day's work. Make a Fight (+0) check.
+            If you pass, you gain $3 for each success you rolled; if you fail, the boss tires of
+            your idleness and fires you. You lose 1 Stamina and are put on the street.
+          effects:
+            - {type: pending, text: "Fight (+0) check. Pass: gain $3 for each success. Fail: you lose 1 Stamina and move to the street."}
+        - location: the-unnamable
+          text: A monster and a gate appear!
+          effects:
+            - {type: pending, text: "A monster and a gate appear!"}
+        - location: unvisited-isle
+          text: >-
+            A silent man brushes against you as he passes. Your arm goes numb from the cold of his
+            brief touch, and you turn to look at him, but he is gone. You lose 1 Stamina and must
+            pass a Will (-1) check to avoid also losing 1 Sanity.
+          effects:
+            - {type: lose, stat: stamina, amount: 1}
+            - {type: pending, text: "Will (-1) check. Fail: you lose 1 Sanity."}
+- id: miskatonic-u
+  name: Miskatonic University
+  locations: [administration, library, science-building]
+  cards:
+    - id: miskatonic-u-1
+      entries:
+        - location: administration
+          text: >-
+            Pass a Will (-1) check to get the dean to offer you an advance to write a manuscript
+            for the faculty. You gain an Advance card.
+          effects:
+            - {type: pending, text: "Pass a Will (-1) check: you gain an Advance card."}
+        - location: library
+          text: >-
+            You find an uncommon book that radiates evil at the mere touch. You start to read it
+            and its contents absorb you. Make a Lore (-2) check. If you pass, you gain a deep
+            knowledge of the arcane threat: roll a die and gain that many Clue tokens. If you fail,
+            the book consumes your mind and soul: you lose 2 Sanity and 2 Stamina.
+          effects:
+            - {type: pending, text: "Lore (-2) check. Pass: roll a die and gain that many Clue tokens. Fail: you lose 2 Sanity and 2 Stamina."}
+        - location: science-building
+          text: >-
+            A professor of Archaeology shows you an artifact he found in an Egyptian pyramid. If you
+            have 2 Spells or fewer, it starts to glow in your hands and suddenly you appear outside,
+            still holding it. Since you do not want to face the professor, you decide to keep it.
+            You gain 1 Unique Item and move to the street. If you have more than 2 Spells, nothing
+            happens.
+          effects:
+            - {type: pending, text: "If you have 2 Spells or fewer: gain 1 Unique Item and move to the street. If you have more than 2 Spells, nothing happens."}
+    - id: miskatonic-u-2
+      entries:
+        - location: administration
+          text: >-
+            You discuss with the president of the University the possibility of selling a
+            monograph. Pass a Lore (-1) check to close the sale and gain $5.
+          effects:
+            - {type: pending, text: "Pass a Lore (-1) check: you gain $5."}
+        - location: library
+          text: >-
+            You look up and see Abigail Foreman leaning over you, hands on her hips and a
+            frustrated expression on her face. Make a Will (-1) check. If you pass, she will help
+            you find the book you were looking for. Take the first Tome you find in the Unique
+            Items deck. If you fail, you have made too much noise and she throws you out of the
+            library. Go to the street.
+          effects:
+            - {type: pending, text: "Will (-1) check. Pass: take the first Tome found in the Unique Items deck. Fail: move to the street."}
+        - location: science-building
+          text: >-
+            When you enter the Alchemy Department, a professor looks up in horror. He takes an
+            ancient artifact from a locked desk drawer and holds it before you, chanting and making
+            symbolic gestures with the object. If you are Cursed, discard the Curse. If you were not
+            Cursed, you are now Blessed.
+          effects:
+            - {type: pending, text: "If you are Cursed, discard the Curse. If you were not Cursed, you become Blessed."}
+    - id: miskatonic-u-3
+      entries:
+        - location: administration
+          text: >-
+            You discuss with the president of the University the possibility of selling a
+            monograph. Pass a Lore (-1) check to close the sale and gain $5.
+          effects:
+            - {type: pending, text: "Pass a Lore (-1) check: you gain $5."}
+        - location: library
+          text: You owe $4 in late fees for overdue library books. Pay them or go to the street!
+          effects:
+            - {type: pending, text: "Pay $4 or move to the street."}
+        - location: science-building
+          text: >-
+            An occult professor asks you to hold a horrible statue (which he believes has certain
+            powers) while he reads a scroll. Energy runs through your body. Make a Luck (-1) check.
+            If you pass, your spirit separates from your body and you feel you have the power to
+            swap bodies with another investigator. You may choose any investigator from the pile of
+            unused ones and add them to the game as your new character, discarding your current
+            investigator (along with all their items, skills, trophies, etc.). If you fail, nothing
+            happens.
+          effects:
+            - {type: pending, text: "Luck (-1) check. Pass: you may swap your investigator for any unused one, discarding yours with all their possessions. Fail: nothing happens."}
+    - id: miskatonic-u-4
+      entries:
+        - location: administration
+          text: >-
+            The dean introduces you to a professor of Anthropology who gives you some information
+            for your investigation. You gain 1 Clue token.
+          effects:
+            - {type: gain, stat: clues, amount: 1}
+        - location: library
+          text: >-
+            Make a Will (+0) check and consult the following table. Successes:
+            0) Abigail throws you out. Go to the street.
+            1) Abigail lets you into a private section of the library, where you find an ancient
+            tome. Draw 2 Spells and keep 1 of them.
+            2+) Abigail lends you one of the rare artifacts from the library display case. Draw
+            1 Unique Item.
+          effects:
+            - {type: pending, text: "Will (+0) check. 0 successes: move to the street. 1 success: draw 2 Spells and keep 1. 2 or more successes: draw 1 Unique Item."}
+        - location: science-building
+          text: >-
+            While you help a professor with his research, you find a valuable incantation. Draw
+            1 Spell. However, you must pass a Fight (-1) check or a light-fingered student will
+            steal one of your items (your choice).
+          effects:
+            - {type: pending, text: "Draw 1 Spell."}
+            - {type: pending, text: "Fight (-1) check. Fail: a student steals one of your items (your choice)."}
+    - id: miskatonic-u-5
+      entries:
+        - location: administration
+          text: >-
+            Your arguments about the Mythos make security believe you have a screw loose and they
+            throw you off campus. Go to Arkham Asylum and have an encounter there immediately.
+          effects:
+            - {type: pending, text: "Go to Arkham Asylum and have an encounter there immediately."}
+        - location: library
+          text: >-
+            A book in a dark corner of the library whispers terrible things to you. You lose
+            1 Sanity.
+          effects:
+            - {type: lose, stat: sanity, amount: 1}
+        - location: science-building
+          text: >-
+            A chemical concoction bubbles on a nearby Bunsen burner. It smells delicious. If you
+            drink it, make a Luck (+0) check. If you pass, the strange liquid strengthens you; roll
+            a die and distribute the result in points between your Stamina and your Sanity as you
+            wish. If you fail, the liquid turns out to be coffee. You gain 1 Stamina.
+          effects:
+            - {type: pending, text: "You may drink it: Luck (+0) check. Pass: roll a die and distribute the result as points between your Stamina and Sanity as you wish. Fail: you gain 1 Stamina."}

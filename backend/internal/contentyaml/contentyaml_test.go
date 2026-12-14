@@ -101,6 +101,7 @@ func validFiles() fstest.MapFS {
 		"streets.yaml":       {Data: []byte("- id: streets\n  name: Streets\n  connections: [library]\n")},
 		"investigators.yaml": {Data: []byte("- id: mandy\n  name: Mandy\n  starting_location: library\n  sliders:\n    speed: [1, 2, 3, 4]\n    sneak: [1, 2, 3, 4]\n    fight: [1, 2, 3, 4]\n    will: [1, 2, 3, 4]\n    lore: [1, 2, 3, 4]\n    luck: [1, 2, 3, 4]\n")},
 		"ancient-ones.yaml":  {Data: []byte("- id: azathoth\n  name: Azathoth\n")},
+		"encounters.yaml":    {Data: []byte("- id: campus\n  name: Campus\n  locations: [library]\n  cards:\n    - id: campus-1\n      entries:\n        - location: library\n          text: Quiet.\n          effects:\n            - {type: gain, stat: clues, amount: 1}\n")},
 	}
 }
 
@@ -171,7 +172,7 @@ func TestLoadFailsOnBrokenCrossReferences(t *testing.T) {
 	}
 }
 
-var contentFiles = []string{"locations.yaml", "streets.yaml", "investigators.yaml", "ancient-ones.yaml"}
+var contentFiles = []string{"locations.yaml", "streets.yaml", "investigators.yaml", "ancient-ones.yaml", "encounters.yaml"}
 
 func TestLoadFailsOnAFileWithNoEntries(t *testing.T) {
 	tests := []struct {
@@ -287,4 +288,113 @@ func TestTheInvestigatorsHaveTheValuesOfTheirSheets(t *testing.T) {
 			}
 		})
 	}
+}
+
+// entryLocations lists, sorted, the locations a card has an entry for, and
+// reports the entries without text.
+func entryLocations(t *testing.T, card content.Card) []string {
+	t.Helper()
+	var locations []string
+	for _, entry := range card.Entries {
+		locations = append(locations, entry.Location)
+		if entry.Text == "" {
+			t.Errorf("%s, %s has no text", card.ID, entry.Location)
+		}
+	}
+	slices.Sort(locations)
+	return locations
+}
+
+func TestEachDistrictHasADeckOfFiveCardsWithAnEntryPerLocation(t *testing.T) {
+	loaded := loadAll(t)
+
+	wantLocations := map[string][]string{
+		"merchant-district": {"river-docks", "the-unnamable", "unvisited-isle"},
+		"miskatonic-u":      {"administration", "library", "science-building"},
+	}
+	if len(loaded.Districts) != len(wantLocations) {
+		t.Fatalf("got %d districts, want %d", len(loaded.Districts), len(wantLocations))
+	}
+	for _, district := range loaded.Districts {
+		want, ok := wantLocations[district.ID]
+		if !ok {
+			t.Errorf("unexpected district %q", district.ID)
+			continue
+		}
+		if len(district.Cards) != 5 {
+			t.Errorf("%s has %d cards, want 5", district.ID, len(district.Cards))
+		}
+		for _, card := range district.Cards {
+			if got := entryLocations(t, card); !slices.Equal(got, want) {
+				t.Errorf("%s has entries for %v, want %v", card.ID, got, want)
+			}
+		}
+	}
+}
+
+// findEntry returns the entry of a card for a location.
+func findEntry(t *testing.T, loaded content.Content, cardID, location string) content.Entry {
+	t.Helper()
+	for _, district := range loaded.Districts {
+		for _, card := range district.Cards {
+			if card.ID == cardID {
+				return entryOf(t, card, location)
+			}
+		}
+	}
+	t.Fatalf("no card %s", cardID)
+	return content.Entry{}
+}
+
+func entryOf(t *testing.T, card content.Card, location string) content.Entry {
+	t.Helper()
+	for _, entry := range card.Entries {
+		if entry.Location == location {
+			return entry
+		}
+	}
+	t.Fatalf("no entry %s/%s", card.ID, location)
+	return content.Entry{}
+}
+
+func TestEntriesTranscribeThePhotosOfTheCards(t *testing.T) {
+	loaded := loadAll(t)
+
+	if got := findEntry(t, loaded, "merchant-district-2", "unvisited-isle"); !strings.Contains(got.Text, "willows") {
+		t.Errorf("text = %q, want the willows of the photo", got.Text)
+	}
+	tests := []struct {
+		card, location string
+		want           []content.Effect
+	}{
+		{"merchant-district-3", "unvisited-isle", []content.Effect{{Type: "lose", Stat: "sanity", Amount: 1}, {Type: "gain", Stat: "clues", Amount: 1}}},
+		{"miskatonic-u-5", "library", []content.Effect{{Type: "lose", Stat: "sanity", Amount: 1}}},
+		{"miskatonic-u-4", "administration", []content.Effect{{Type: "gain", Stat: "clues", Amount: 1}}},
+	}
+	for _, test := range tests {
+		if got := findEntry(t, loaded, test.card, test.location).Effects; !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s/%s effects = %+v, want %+v", test.card, test.location, got, test.want)
+		}
+	}
+}
+
+// TestPendingEffects lists every effect the engine does not apply yet (D13):
+// each later slice or milestone turns its own into real effects.
+func TestPendingEffects(t *testing.T) {
+	loaded := loadAll(t)
+
+	count := 0
+	for _, district := range loaded.Districts {
+		for _, card := range district.Cards {
+			for _, entry := range card.Entries {
+				for _, effect := range entry.Effects {
+					if effect.Type == "pending" {
+						count++
+						t.Logf("pending: %s, %s: %s", card.ID, entry.Location, effect.Text)
+					}
+				}
+			}
+		}
+	}
+	t.Logf("%d pending effects", count)
 }

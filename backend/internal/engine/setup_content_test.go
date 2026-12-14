@@ -23,6 +23,7 @@ func smallContent(t *testing.T, ancientOnes ...content.AncientOne) content.Conte
 			},
 		}},
 		ancientOnes,
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("building content: %v", err)

@@ -33,7 +33,11 @@ func Load(files fs.FS) (content.Content, error) {
 	if err != nil {
 		return content.Content{}, err
 	}
-	return content.New(locations, streets, investigators, ancientOnes)
+	districts, err := decodeFile[content.District](files, "encounters.yaml")
+	if err != nil {
+		return content.Content{}, err
+	}
+	return content.New(locations, streets, investigators, ancientOnes, districts)
 }
 
 // decodeFile reads the one YAML document of the file: a non-empty list.

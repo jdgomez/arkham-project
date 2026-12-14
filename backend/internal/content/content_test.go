@@ -13,6 +13,7 @@ type parts struct {
 	streets       []content.Area
 	investigators []content.Investigator
 	ancientOnes   []content.AncientOne
+	districts     []content.District
 }
 
 func validParts() parts {
@@ -35,11 +36,18 @@ func validParts() parts {
 			},
 		}},
 		ancientOnes: []content.AncientOne{{ID: "azathoth", Name: "Azathoth"}},
+		districts: []content.District{{
+			ID: "campus", Name: "Campus", Locations: []string{"library", "docks"},
+			Cards: []content.Card{{ID: "campus-1", Entries: []content.Entry{
+				{Location: "library", Text: "Quiet.", Effects: []content.Effect{{Type: "gain", Stat: "clues", Amount: 1}}},
+				{Location: "docks", Text: "Wet.", Effects: []content.Effect{{Type: "pending", Text: "Draw an item."}}},
+			}}},
+		}},
 	}
 }
 
 func (p parts) build() (content.Content, error) {
-	return content.New(p.locations, p.streets, p.investigators, p.ancientOnes)
+	return content.New(p.locations, p.streets, p.investigators, p.ancientOnes, p.districts)
 }
 
 func TestNewAcceptsValidContent(t *testing.T) {
@@ -94,6 +102,16 @@ func TestNewFailsOnInvalidContent(t *testing.T) {
 		{"negative Focus", func(p *parts) { p.investigators[0].Focus = -1 }, []string{"mandy", "focus", "negative"}},
 		{"negative money", func(p *parts) { p.investigators[0].Money = -1 }, []string{"mandy", "money", "negative"}},
 		{"negative clues", func(p *parts) { p.investigators[0].Clues = -1 }, []string{"mandy", "clues", "negative"}},
+		{"a card without an entry for a location", func(p *parts) { p.districts[0].Cards[0].Entries = p.districts[0].Cards[0].Entries[:1] }, []string{"campus-1", "docks"}},
+		{"a card entry for a location of another district", func(p *parts) { p.districts[0].Cards[0].Entries[1].Location = "streets" }, []string{"campus-1", "streets"}},
+		{"a card with two entries for a location", func(p *parts) { p.districts[0].Cards[0].Entries[1].Location = "library" }, []string{"campus-1", "library"}},
+		{"a district location that does not exist", func(p *parts) { p.districts[0].Locations[1] = "nowhere" }, []string{"campus", "nowhere"}},
+		{"a district without id", func(p *parts) { p.districts[0].ID = "" }, []string{"districts", "id"}},
+		{"two cards with the same id", func(p *parts) { p.districts[0].Cards = append(p.districts[0].Cards, p.districts[0].Cards[0]) }, []string{"duplicate", "campus-1"}},
+		{"an effect of an unknown type", func(p *parts) { p.districts[0].Cards[0].Entries[0].Effects[0].Type = "explode" }, []string{"campus-1", "explode"}},
+		{"an effect on an unknown stat", func(p *parts) { p.districts[0].Cards[0].Entries[0].Effects[0].Stat = "luck" }, []string{"campus-1", "luck"}},
+		{"a gain of zero", func(p *parts) { p.districts[0].Cards[0].Entries[0].Effects[0].Amount = 0 }, []string{"campus-1", "amount"}},
+		{"a pending effect without text", func(p *parts) { p.districts[0].Cards[0].Entries[1].Effects[0].Text = "" }, []string{"campus-1", "pending", "text"}},
 		{
 			"a location that connects to its street while the street does not connect back",
 			func(p *parts) { p.streets[0].Connections = []string{"docks", "other-streets"} },

@@ -53,6 +53,38 @@ type AncientOne struct {
 	Name string `json:"name" yaml:"name"`
 }
 
+// Effect is one thing a card entry does. The engine applies "gain" and "lose"
+// of a stat; a "pending" effect is stored with its original text and not
+// applied yet.
+type Effect struct {
+	Type   string `yaml:"type"`
+	Stat   string `yaml:"stat"`
+	Amount int    `yaml:"amount"`
+	Text   string `yaml:"text"`
+}
+
+// Entry is what a card says for one location of its district. The text is for
+// display only.
+type Entry struct {
+	Location string   `yaml:"location"`
+	Text     string   `yaml:"text"`
+	Effects  []Effect `yaml:"effects"`
+}
+
+// Card is one Arkham encounter card: one entry per location of its district.
+type Card struct {
+	ID      string  `yaml:"id"`
+	Entries []Entry `yaml:"entries"`
+}
+
+// District is a district of Arkham with its locations and its encounter deck.
+type District struct {
+	ID        string   `yaml:"id"`
+	Name      string   `yaml:"name"`
+	Locations []string `yaml:"locations"`
+	Cards     []Card   `yaml:"cards"`
+}
+
 // Content is everything the game loads once and never changes. Build it with
 // New, which validates it and indexes it by id.
 type Content struct {
@@ -60,6 +92,7 @@ type Content struct {
 	Streets       []Area
 	Investigators []Investigator
 	AncientOnes   []AncientOne
+	Districts     []District
 
 	areas         []Area
 	investigators map[string]Investigator
@@ -67,13 +100,14 @@ type Content struct {
 }
 
 // New validates the content and indexes it by id.
-func New(locations, streets []Area, investigators []Investigator, ancientOnes []AncientOne) (Content, error) {
+func New(locations, streets []Area, investigators []Investigator, ancientOnes []AncientOne, districts []District) (Content, error) {
 	areas := slices.Concat(locations, streets)
 	content := Content{
 		Locations:     locations,
 		Streets:       streets,
 		Investigators: investigators,
 		AncientOnes:   ancientOnes,
+		Districts:     districts,
 		areas:         areas,
 		investigators: map[string]Investigator{},
 		ancientOnes:   map[string]AncientOne{},
@@ -165,6 +199,9 @@ func (c *Content) validate() error {
 		}
 		c.investigators[investigator.ID] = investigator
 	}
+	if err := c.validateDistricts(areaIDs); err != nil {
+		return err
+	}
 	for _, ancientOne := range c.AncientOnes {
 		c.ancientOnes[ancientOne.ID] = ancientOne
 	}
@@ -241,6 +278,79 @@ func validateInvestigator(i Investigator) error {
 		if slices.Min(slider.positions) < 0 {
 			return fmt.Errorf("%s: %s slider has a negative value", i.ID, slider.name)
 		}
+	}
+	return nil
+}
+
+// validateDistricts checks that every district location exists, and that every
+// card of a district has exactly one entry per location of the district, with
+// valid effects.
+func (c *Content) validateDistricts(areaIDs map[string]bool) error {
+	districtIdentity := func(d District) identity { return identity{d.ID, d.Name} }
+	if err := checkIdentities("districts", identities(c.Districts, districtIdentity), map[string]bool{}); err != nil {
+		return err
+	}
+	for _, district := range c.Districts {
+		for _, location := range district.Locations {
+			if !areaIDs[location] {
+				return fmt.Errorf("%s: location %q does not exist", district.ID, location)
+			}
+		}
+		cardIDs := map[string]bool{}
+		for _, card := range district.Cards {
+			if cardIDs[card.ID] {
+				return fmt.Errorf("%s: duplicate card id %q", district.ID, card.ID)
+			}
+			cardIDs[card.ID] = true
+			if err := validateCard(district, card); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func validateCard(district District, card Card) error {
+	seen := map[string]bool{}
+	for _, entry := range card.Entries {
+		switch {
+		case !slices.Contains(district.Locations, entry.Location):
+			return fmt.Errorf("%s: entry for %q, which is not a location of %s", card.ID, entry.Location, district.ID)
+		case seen[entry.Location]:
+			return fmt.Errorf("%s: two entries for %q", card.ID, entry.Location)
+		}
+		seen[entry.Location] = true
+		for _, effect := range entry.Effects {
+			if err := validateEffect(effect); err != nil {
+				return fmt.Errorf("%s, %s: %w", card.ID, entry.Location, err)
+			}
+		}
+	}
+	for _, location := range district.Locations {
+		if !seen[location] {
+			return fmt.Errorf("%s: no entry for %q", card.ID, location)
+		}
+	}
+	return nil
+}
+
+var effectStats = []string{"sanity", "stamina", "money", "clues"}
+
+func validateEffect(effect Effect) error {
+	switch effect.Type {
+	case "gain", "lose":
+		if !slices.Contains(effectStats, effect.Stat) {
+			return fmt.Errorf("%s effect on unknown stat %q", effect.Type, effect.Stat)
+		}
+		if effect.Amount <= 0 {
+			return fmt.Errorf("%s effect on %s has amount %d, want a positive one", effect.Type, effect.Stat, effect.Amount)
+		}
+	case "pending":
+		if effect.Text == "" {
+			return fmt.Errorf("pending effect has no text")
+		}
+	default:
+		return fmt.Errorf("unknown effect type %q", effect.Type)
 	}
 	return nil
 }
