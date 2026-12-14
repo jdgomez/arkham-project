@@ -25,6 +25,8 @@ type Game struct {
 	Phase         Phase               `json:"phase"`
 	Investigators []InvestigatorState `json:"investigators"`
 	AncientOne    string              `json:"ancientOne"`
+	// FirstPlayer is the id of the investigator who acts first in each phase.
+	FirstPlayer string `json:"firstPlayer"`
 }
 
 // InvestigatorState is what changes about an investigator during play. The
@@ -32,4 +34,19 @@ type Game struct {
 type InvestigatorState struct {
 	ID       string `json:"id"`
 	Location string `json:"location"`
+	Sanity   int    `json:"sanity"`
+	Stamina  int    `json:"stamina"`
+	Money    int    `json:"money"`
+	Clues    int    `json:"clues"`
+	// Sliders are the current positions of the sheet's slider pairs.
+	Sliders SliderPositions `json:"sliders"`
+}
+
+// SliderPositions holds the position, from 0 (first) to 3 (last), of each
+// slider pair of the sheet. Each pair moves together, so one position drives
+// both skills of the pair.
+type SliderPositions struct {
+	SpeedSneak int `json:"speedSneak"`
+	FightWill  int `json:"fightWill"`
+	LoreLuck   int `json:"loreLuck"`
 }

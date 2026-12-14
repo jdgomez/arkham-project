@@ -25,8 +25,17 @@ func NewGame(loaded content.Content, seed int64, ancientOne string) (Game, error
 	}
 	game := Game{Seed: seed, Turn: 1, Phase: PhaseUpkeep, AncientOne: ancientOne}
 	for _, investigator := range loaded.Investigators {
-		game.Investigators = append(game.Investigators,
-			InvestigatorState{ID: investigator.ID, Location: investigator.StartingLocation})
+		game.Investigators = append(game.Investigators, InvestigatorState{
+			ID:       investigator.ID,
+			Location: investigator.StartingLocation,
+			Sanity:   investigator.Sanity,
+			Stamina:  investigator.Stamina,
+			Money:    investigator.Money,
+			Clues:    investigator.Clues,
+		})
+	}
+	if len(game.Investigators) > 0 {
+		game.FirstPlayer = game.Investigators[0].ID
 	}
 	return game, nil
 }
