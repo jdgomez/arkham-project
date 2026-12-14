@@ -192,33 +192,64 @@ func TestClueActionsAreRejectedWhenNothingIsPending(t *testing.T) {
 	}
 }
 
-// Through Apply the die comes from the seed: one more die is rolled, one clue
-// is gone, and declining lets the phase go on.
-func TestTheClueActionsPlayThroughApply(t *testing.T) {
+// Through Apply the extra die comes from the seed: the demo seed's first die
+// is a 5, so it joins the 3 and 2 already rolled and the check passes.
+func TestApplyingSpendClueAddsTheSeededDieToThePendingCheck(t *testing.T) {
 	game := play(t, done, done, endMovement, endMovement)
 	setLoreLuck(&game, "mandy-thompson", 2)
 	game = rolled(t, game, 3, 2)
+	if game.Pending == nil {
+		t.Fatalf("pending = nil after a failed roll with 4 clues, want a pending check")
+	}
 
-	spent, err := engine.Apply(loadContent(t), game, spendClue)
+	got, err := engine.Apply(loadContent(t), game, spendClue)
 
 	if err != nil {
 		t.Fatalf("Apply(spend clue) returned error: %v", err)
 	}
-	if got := len(spent.LastCheck.Dice); got != 3 {
-		t.Errorf("dice = %d, want 3", got)
+	mandy := stateOfInvestigator(t, got, "mandy-thompson")
+	gotValues := [5]int{mandy.Clues, mandy.Money, mandy.Sanity, got.Rolls, btoi(got.Pending != nil)}
+	if wantValues := [5]int{3, 9, 5, 1, 0}; gotValues != wantValues {
+		t.Errorf("clues, money, sanity, rolls, pending = %v, want %v", gotValues, wantValues)
 	}
-	if got := stateOfInvestigator(t, spent, "mandy-thompson").Clues; got != 3 {
-		t.Errorf("clues = %d, want 3", got)
+	if !slices.Equal(got.LastCheck.Dice, []int{3, 2, 5}) {
+		t.Errorf("dice = %v, want [3 2 5]", got.LastCheck.Dice)
 	}
-	if spent.Pending != nil {
-		stopped, err := engine.Apply(loadContent(t), spent, stopSpending)
-		if err != nil {
-			t.Fatalf("Apply(stop spending) returned error: %v", err)
-		}
-		spent = stopped
+}
+
+// A whole scenario on the real seeded dice, with no fixed dice: from the
+// seed's fifth roll on the dice are 2, 1 and so on. Lore 1 with the -1 modifier
+// rolls nothing, so the first clue rolls a 2 and fails, the second rolls a 1
+// and fails, and stopping keeps both dice and applies the failure.
+func TestSpendingTwoCluesOnTheSeededDiceThenStopping(t *testing.T) {
+	game := play(t, done, done, endMovement, endMovement)
+	setLoreLuck(&game, "mandy-thompson", 0)
+	game.Rolls = 4
+	game = rolled(t, game)
+	if game.Pending == nil {
+		t.Fatalf("pending = nil after a failed check with 4 clues, want a pending check")
 	}
-	if !slices.Contains(actionsOf(t, spent), drawEncounter) {
-		t.Errorf("actions = %v, want Draw encounter once the clues are settled", actionsOf(t, spent))
+
+	game = playOn(t, game, spendClue)
+	if !slices.Equal(game.LastCheck.Dice, []int{2}) || game.Pending == nil {
+		t.Fatalf("after the first clue: dice = %v, pending = %v, want [2] and a pending check", game.LastCheck.Dice, game.Pending)
+	}
+	game = playOn(t, game, spendClue)
+	if !slices.Equal(game.LastCheck.Dice, []int{2, 1}) || game.Pending == nil {
+		t.Fatalf("after the second clue: dice = %v, pending = %v, want [2 1] and a pending check", game.LastCheck.Dice, game.Pending)
+	}
+	game = playOn(t, game, stopSpending)
+
+	mandy := stateOfInvestigator(t, game, "mandy-thompson")
+	gotValues := [5]int{mandy.Clues, mandy.Money, mandy.Sanity, game.Rolls, btoi(game.Pending != nil)}
+	if wantValues := [5]int{2, 6, 4, 6, 0}; gotValues != wantValues {
+		t.Errorf("clues, money, sanity, rolls, pending = %v, want %v", gotValues, wantValues)
+	}
+	if !slices.Equal(game.LastCheck.Dice, []int{2, 1}) {
+		t.Errorf("dice = %v, want [2 1]", game.LastCheck.Dice)
+	}
+	if want := []engine.Action{drawEncounter}; !reflect.DeepEqual(actionsOf(t, game), want) {
+		t.Errorf("actions = %v, want %v once the clues are settled", actionsOf(t, game), want)
 	}
 }
 
