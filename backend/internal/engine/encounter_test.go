@@ -452,3 +452,44 @@ func TestResolveEntryMovesTheInvestigator(t *testing.T) {
 		t.Errorf("location = %q, want miskatonic-u-streets", got.Investigators[0].Location)
 	}
 }
+
+func TestReachingZeroKnocksUnconsciousOrDrivesInsane(t *testing.T) {
+	loaded := loadContent(t)
+	tests := []struct {
+		name        string
+		clues       int
+		stamina     int
+		sanity      int
+		stat        string
+		amount      int
+		wantClues   int
+		wantStamina int
+		wantSanity  int
+		wantEvent   string
+	}{
+		{"stamina to 0", 5, 2, 5, "stamina", 3, 3, 1, 5, "Mandy Thompson: knocked unconscious"},
+		{"sanity to 0", 3, 5, 1, "sanity", 1, 2, 5, 1, "Mandy Thompson: driven insane"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			start := demoGame(t)
+			i := slices.IndexFunc(start.Investigators, func(s engine.InvestigatorState) bool { return s.ID == "mandy-thompson" })
+			start.Investigators = slices.Clone(start.Investigators)
+			start.Investigators[i].Clues, start.Investigators[i].Stamina, start.Investigators[i].Sanity = test.clues, test.stamina, test.sanity
+			entry := content.Entry{Effects: []content.Effect{{Type: "lose", Stat: test.stat, Amount: test.amount}}}
+
+			got := engine.ResolveEntry(loaded, start, "mandy-thompson", entry)
+
+			state := got.Investigators[i]
+			if state.Clues != test.wantClues || state.Stamina != test.wantStamina || state.Sanity != test.wantSanity {
+				t.Errorf("clues/stamina/sanity = %d/%d/%d, want %d/%d/%d", state.Clues, state.Stamina, state.Sanity, test.wantClues, test.wantStamina, test.wantSanity)
+			}
+			if state.Location != start.Investigators[i].Location {
+				t.Errorf("location = %q, want unchanged", state.Location)
+			}
+			if !slices.Contains(got.Events, test.wantEvent) {
+				t.Errorf("events = %v, want %q", got.Events, test.wantEvent)
+			}
+		})
+	}
+}

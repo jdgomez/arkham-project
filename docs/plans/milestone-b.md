@@ -143,9 +143,9 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Class:** behavior
 - **Blocked by:** S4
 - **Acceptance criteria:**
-  - [ ] Given 5 clues and Stamina 2, when losing 3 Stamina, then Stamina 1, 3 clues, same area, and the event "<name>: knocked unconscious" (seam: engine, table)
-  - [ ] Given 3 clues and Sanity 1, when losing 1 Sanity, then Sanity 1, 2 clues, same area, and the event "<name>: driven insane" (seam: engine, table)
-  - [ ] Given the app, when an investigator is knocked unconscious, then the player sees the event and the new values (seam: E2E)
+  - [x] Given 5 clues and Stamina 2, when losing 3 Stamina, then Stamina 1, 3 clues, same area, and the event "<name>: knocked unconscious" (seam: engine, table)
+  - [x] Given 3 clues and Sanity 1, when losing 1 Sanity, then Sanity 1, 2 clues, same area, and the event "<name>: driven insane" (seam: engine, table)
+  - [x] Given the app, when an investigator is knocked unconscious, then the player sees the event and the new values (seam: E2E)
 
 ## Out of this milestone
 

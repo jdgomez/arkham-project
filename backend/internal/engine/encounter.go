@@ -82,8 +82,30 @@ func applyEffects(game *Game, sheet content.Investigator, index int, effects []c
 			game.Investigators[index].Location = effect.To
 		default:
 			applyChange(&game.Investigators[index], sheet, effect.Stat, signedAmount(sheet, effect))
+			collapse(game, sheet, index)
 		}
 	}
+}
+
+// collapse handles an investigator who reached 0 Stamina or 0 Sanity: they
+// lose half their clues (rounded down), the stat goes back to 1 and they stay
+// where they are.
+//
+// Rulebook: "Knocked Unconscious" and "Driven Insane" - the investigator loses
+// half their clue tokens, and their Stamina or Sanity is set to 1.
+func collapse(game *Game, sheet content.Investigator, index int) {
+	state := &game.Investigators[index]
+	var cause string
+	switch {
+	case state.Stamina <= 0:
+		state.Stamina, cause = 1, "knocked unconscious"
+	case state.Sanity <= 0:
+		state.Sanity, cause = 1, "driven insane"
+	default:
+		return
+	}
+	state.Clues -= state.Clues / collapseClueDivisor
+	game.Events = append(game.Events, sheet.Name+": "+cause)
 }
 
 // continueChoice resolves a pending choice: accepting pays its cost and
@@ -204,6 +226,8 @@ const (
 	michaelID = "michael-mcglen"
 	// toughReduction is how much Michael's Tough cuts each Stamina loss.
 	toughReduction = 1
+	// collapseClueDivisor: a collapsed investigator loses 1/2 of their clues.
+	collapseClueDivisor = 2
 )
 
 // canReroll says whether Mandy's Investigation can be used on the last roll:
