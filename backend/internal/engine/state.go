@@ -73,6 +73,8 @@ type InvestigatorState struct {
 	Focus      int            `json:"focus"`
 	FocusSpent int            `json:"focusSpent"`
 	MovesSpent int            `json:"movesSpent"`
+	// Delayed investigators skip their next Movement.
+	Delayed bool `json:"delayed"`
 }
 
 // SliderSettings is the position of each slider pair, counted from 0 (the first

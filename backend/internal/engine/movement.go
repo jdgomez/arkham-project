@@ -62,29 +62,51 @@ func moveActive(game Game, action Action) Game {
 // Rulebook: "Turn Sequence" - each phase is resolved investigator by
 // investigator, in player order starting with the first player.
 func endMovementOf(loaded content.Content, game Game) (Game, error) {
-	next := nextInvestigator(game, game.Active)
-	if next == game.FirstPlayer {
-		game.Phase = PhaseArkhamEncounters
-		game.Active = ""
-		game, err := skipStreets(loaded, game)
-		if err != nil {
-			return game, err
-		}
-		return advanceWhenNobodyEncounters(loaded, game), nil
-	}
-	game.Active = next
-	return game, nil
+	return passMovementTo(loaded, game, nextInvestigator(game, game.Active), false)
 }
 
-// beginMovement makes the first player the active investigator with all their
-// movement points.
-func beginMovement(game Game) Game {
+// beginMovement gives everyone all their movement points and hands Movement to
+// the first player, or to the first who is not Delayed.
+func beginMovement(loaded content.Content, game Game) (Game, error) {
 	game.Investigators = slices.Clone(game.Investigators)
 	for i := range game.Investigators {
 		game.Investigators[i].MovesSpent = 0
 	}
-	game.Active = game.FirstPlayer
-	return game
+	return passMovementTo(loaded, game, game.FirstPlayer, true)
+}
+
+// passMovementTo makes the investigator the active one in Movement, unless they
+// are Delayed: then the engine skips them (they stand up and are no longer
+// Delayed, and the event says so) and tries the next. Once player order comes
+// back to the first player, Movement is over and Arkham Encounters begin.
+// atStart says the first player is a candidate rather than the end of the round.
+//
+// Rulebook: "Delayed" - a Delayed investigator loses their next Movement
+// phase, then stands up.
+func passMovementTo(loaded content.Content, game Game, id string, atStart bool) (Game, error) {
+	game.Events = slices.Clone(game.Events)
+	for ; atStart || id != game.FirstPlayer; atStart = false {
+		index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+		if !game.Investigators[index].Delayed {
+			game.Active = id
+			return game, nil
+		}
+		sheet, ok := loaded.Investigator(id)
+		if !ok {
+			return game, fmt.Errorf("skipping delayed: investigator %q does not exist", id)
+		}
+		game.Investigators = slices.Clone(game.Investigators)
+		game.Investigators[index].Delayed = false
+		game.Events = append(game.Events, sheet.Name+": skipped (delayed)")
+		id = nextInvestigator(game, id)
+	}
+	game.Phase = PhaseArkhamEncounters
+	game.Active = ""
+	game, err := skipStreets(loaded, game)
+	if err != nil {
+		return game, err
+	}
+	return advanceWhenNobodyEncounters(loaded, game), nil
 }
 
 // skipStreets adds the event "<name>: skipped (no actions)" for every

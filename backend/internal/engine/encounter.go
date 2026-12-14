@@ -51,6 +51,13 @@ func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id strin
 			state = &game.Investigators[index]
 		case content.EffectChoice:
 			game.Choice = &Choice{Investigator: id, Text: effect.Text, Cost: effect.Cost, OnAccept: effect.OnAccept, OnDecline: effect.OnDecline}
+		case content.EffectMove:
+			if !slices.ContainsFunc(loaded.Areas(), func(a content.Area) bool { return a.ID == effect.To }) {
+				return game, fmt.Errorf("applying effects: move to %q, which is not an area", effect.To)
+			}
+			state.Location = effect.To
+		case content.EffectDelay:
+			state.Delayed = true
 		default:
 			return game, fmt.Errorf("applying effects: unknown effect type %q", effect.Type)
 		}

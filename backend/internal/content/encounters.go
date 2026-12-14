@@ -29,6 +29,8 @@ const (
 	EffectPending EffectType = "pending"
 	EffectCheck   EffectType = "check"
 	EffectChoice  EffectType = "choice"
+	EffectMove    EffectType = "move"
+	EffectDelay   EffectType = "delay"
 )
 
 // Skill names a skill an effect can check.
@@ -61,6 +63,8 @@ type Effect struct {
 	Required  int      `json:"required,omitempty" yaml:"required"`
 	OnSuccess []Effect `json:"onSuccess,omitempty" yaml:"on_success"`
 	OnFailure []Effect `json:"onFailure,omitempty" yaml:"on_failure"`
+
+	To string `json:"to,omitempty" yaml:"to"`
 
 	Cost      int      `json:"cost,omitempty" yaml:"cost"`
 	OnAccept  []Effect `json:"onAccept,omitempty" yaml:"on_accept"`
@@ -109,7 +113,7 @@ func (c Content) WithEncounters(districtOf map[string]string, cards []EncounterC
 			return Content{}, fmt.Errorf("encounter cards: duplicate id %q", card.ID)
 		}
 		seen[card.ID] = true
-		if err := validateCard(card, districts); err != nil {
+		if err := c.validateCard(card, districts); err != nil {
 			return Content{}, err
 		}
 	}
@@ -139,7 +143,7 @@ func (c Content) districtLocations(districtOf map[string]string) (map[string][]s
 // street, or a location without encounters).
 func (c Content) DistrictOf(location string) string { return c.districtOf[location] }
 
-func validateCard(card EncounterCard, districts map[string][]string) error {
+func (c Content) validateCard(card EncounterCard, districts map[string][]string) error {
 	locations, ok := districts[card.District]
 	if !ok {
 		return fmt.Errorf("encounter card %q: district %q has no locations", card.ID, card.District)
@@ -156,6 +160,9 @@ func validateCard(card EncounterCard, districts map[string][]string) error {
 		}
 		covered[entry.Location] = true
 		if err := validateEffects(entry.Effects); err != nil {
+			return fmt.Errorf("encounter card %q, entry for %q: %w", card.ID, entry.Location, err)
+		}
+		if err := c.validateMoves(entry.Effects); err != nil {
 			return fmt.Errorf("encounter card %q, entry for %q: %w", card.ID, entry.Location, err)
 		}
 	}
@@ -213,8 +220,29 @@ func validateEffect(effect Effect) error {
 		return validateCheck(effect)
 	case EffectChoice:
 		return validateChoice(effect)
+	case EffectMove:
+		if effect.To == "" {
+			return errors.New("move has no target area")
+		}
+	case EffectDelay:
 	default:
 		return fmt.Errorf("unknown effect type %q", effect.Type)
+	}
+	return nil
+}
+
+// validateMoves checks that every move, including those inside branches, goes
+// to an area of the board.
+func (c Content) validateMoves(effects []Effect) error {
+	for _, effect := range effects {
+		if effect.Type == EffectMove && !slices.ContainsFunc(c.areas, func(a Area) bool { return a.ID == effect.To }) {
+			return fmt.Errorf("move to %q, which is not an area", effect.To)
+		}
+		for _, branch := range [][]Effect{effect.OnSuccess, effect.OnFailure, effect.OnAccept, effect.OnDecline} {
+			if err := c.validateMoves(branch); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

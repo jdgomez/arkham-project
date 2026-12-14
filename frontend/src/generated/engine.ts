@@ -199,6 +199,10 @@ export interface InvestigatorState {
   focus: number /* int */;
   focusSpent: number /* int */;
   movesSpent: number /* int */;
+  /**
+   * Delayed investigators skip their next Movement.
+   */
+  delayed: boolean;
 }
 /**
  * SliderSettings is the position of each slider pair, counted from 0 (the first

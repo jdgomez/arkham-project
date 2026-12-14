@@ -121,6 +121,16 @@ export const EffectCheck: EffectType = "check";
  */
 export const EffectChoice: EffectType = "choice";
 /**
+ * The effects the engine knows. Pending stands for everything it cannot apply
+ * yet: it keeps the original text so a later slice can turn it into a real one.
+ */
+export const EffectMove: EffectType = "move";
+/**
+ * The effects the engine knows. Pending stands for everything it cannot apply
+ * yet: it keeps the original text so a later slice can turn it into a real one.
+ */
+export const EffectDelay: EffectType = "delay";
+/**
  * Skill names a skill an effect can check.
  */
 export const SkillSpeed = "speed";
@@ -148,6 +158,7 @@ export interface Effect {
   required: number /* int */;
   on_success: Effect[];
   on_failure: Effect[];
+  to: string;
   cost: number /* int */;
   on_accept: Effect[];
   on_decline: Effect[];

@@ -120,7 +120,7 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 	case ActionAccept, ActionDecline:
 		return resolveChoice(loaded, game, action)
 	case ActionDone:
-		return finishUpkeepOf(game), nil
+		return finishUpkeepOf(loaded, game)
 	default:
 		return endPhase(game)
 	}

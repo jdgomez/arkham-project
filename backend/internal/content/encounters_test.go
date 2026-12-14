@@ -167,6 +167,28 @@ func TestWithEncountersFailsOnInvalidCards(t *testing.T) {
 			},
 			[]string{"university-1", "library", "teleport"},
 		},
+		{
+			"a move without a target",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects[0] = content.Effect{Type: content.EffectMove}
+			},
+			[]string{"university-1", "library", "move"},
+		},
+		{
+			"a move to an area that does not exist",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects[0] = content.Effect{Type: content.EffectMove, To: "nowhere"}
+			},
+			[]string{"university-1", "library", "nowhere"},
+		},
+		{
+			"a move inside the success branch of a check to an area that does not exist",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects[0] = validCheck(content.SkillLore, 1, nil)
+				(*c)[0].Entries[0].Effects[0].OnSuccess = []content.Effect{{Type: content.EffectMove, To: "nowhere"}}
+			},
+			[]string{"university-1", "library", "nowhere"},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -279,5 +301,17 @@ func TestWithEncountersAcceptsAChoiceAndListsThePendingEffectsInsideItsBranches(
 	}
 	if got := loaded.PendingEffects(); !slices.Equal(got, want) {
 		t.Errorf("pending effects = %v, want %v", got, want)
+	}
+}
+
+func TestWithEncountersAcceptsAMoveToAnAreaAndADelay(t *testing.T) {
+	cards := validCards()
+	cards[0].Entries[0].Effects = []content.Effect{
+		{Type: content.EffectMove, To: "streets"},
+		{Type: content.EffectDelay},
+	}
+
+	if _, err := loadedWithLocations(t).WithEncounters(districtOf, cards); err != nil {
+		t.Fatalf("WithEncounters returned error: %v", err)
 	}
 }
