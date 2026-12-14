@@ -16,7 +16,8 @@ const demoSeed = 20261108
 const demoAncientOne = "azathoth"
 
 // NewGame sets up a game at the start of turn 1, with every investigator at
-// their starting location, facing the Ancient One with the given id.
+// their starting location, full Sanity and Stamina and every slider at its
+// first position, the first investigator being the first player, facing the Ancient One with the given id.
 //
 // Rulebook: "Turn Sequence" - a turn starts with the Upkeep phase.
 func NewGame(loaded content.Content, seed int64, ancientOne string) (Game, error) {
@@ -25,8 +26,14 @@ func NewGame(loaded content.Content, seed int64, ancientOne string) (Game, error
 	}
 	game := Game{Seed: seed, Turn: 1, Phase: PhaseUpkeep, AncientOne: ancientOne}
 	for _, investigator := range loaded.Investigators {
-		game.Investigators = append(game.Investigators,
-			InvestigatorState{ID: investigator.ID, Location: investigator.StartingLocation})
+		game.Investigators = append(game.Investigators, InvestigatorState{
+			ID: investigator.ID, Location: investigator.StartingLocation,
+			Sanity: investigator.Sanity, Stamina: investigator.Stamina,
+			Money: investigator.Money, Clues: investigator.Clues,
+		})
+	}
+	if len(game.Investigators) > 0 {
+		game.FirstPlayer = game.Investigators[0].ID
 	}
 	return game, nil
 }

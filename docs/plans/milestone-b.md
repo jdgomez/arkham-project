@@ -48,8 +48,8 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Acceptance criteria:**
   - [x] Given `content/`, when loaded, then Mandy Thompson and Michael McGlen have the Sanity, Stamina, Focus, slider pairs, money, clues and ability text of their sheet photos (seam: content loading)
   - [x] Given an investigator whose slider pair does not have 4 positions, or a negative stat, then validation fails naming it (seam: content loading)
-  - [ ] Given the demo setup, then Mandy is at the Library and Michael at River Docks, Sanity and Stamina at maximum, every slider at its first position, Mandy first player (seam: engine)
-  - [ ] Given the demo game, then the player's view lists both investigators with location, Sanity, Stamina, Focus, current skill values, money and clues, and the first player (seam: engine)
+  - [x] Given the demo setup, then Mandy is at the Library and Michael at River Docks, Sanity and Stamina at maximum, every slider at its first position, Mandy first player (seam: engine)
+  - [x] Given the demo game, then the player's view lists both investigators with location, Sanity, Stamina, Focus, current skill values, money and clues, and the first player (seam: engine)
   - [ ] Given the app, when the player opens `/`, then they see both investigators with their stats and locations, and who is first player (seam: E2E)
 
 ### S2: Upkeep - the player adjusts skills with Focus
