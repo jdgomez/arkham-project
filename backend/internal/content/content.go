@@ -160,6 +160,9 @@ func (c *Content) validate() error {
 		if !areaIDs[investigator.StartingLocation] {
 			return fmt.Errorf("%s: starting location %q does not exist", investigator.ID, investigator.StartingLocation)
 		}
+		if err := validateInvestigator(investigator); err != nil {
+			return err
+		}
 		c.investigators[investigator.ID] = investigator
 	}
 	for _, ancientOne := range c.AncientOnes {
@@ -206,4 +209,38 @@ func indexAreas(areas []Area) map[string]Area {
 		index[area.ID] = area
 	}
 	return index
+}
+
+// sliderPositions is how many positions each skill slider of a sheet has.
+const sliderPositions = 4
+
+// validateInvestigator checks that no stat is negative and that every slider
+// has exactly sliderPositions non-negative positions.
+func validateInvestigator(i Investigator) error {
+	stats := []struct {
+		name  string
+		value int
+	}{{"sanity", i.Sanity}, {"stamina", i.Stamina}, {"focus", i.Focus}, {"money", i.Money}, {"clues", i.Clues}}
+	for _, stat := range stats {
+		if stat.value < 0 {
+			return fmt.Errorf("%s: %s is negative (%d)", i.ID, stat.name, stat.value)
+		}
+	}
+	sliders := []struct {
+		name      string
+		positions []int
+	}{
+		{"speed", i.Sliders.Speed}, {"sneak", i.Sliders.Sneak},
+		{"fight", i.Sliders.Fight}, {"will", i.Sliders.Will},
+		{"lore", i.Sliders.Lore}, {"luck", i.Sliders.Luck},
+	}
+	for _, slider := range sliders {
+		if len(slider.positions) != sliderPositions {
+			return fmt.Errorf("%s: %s slider has %d positions, want %d", i.ID, slider.name, len(slider.positions), sliderPositions)
+		}
+		if slices.Min(slider.positions) < 0 {
+			return fmt.Errorf("%s: %s slider has a negative value", i.ID, slider.name)
+		}
+	}
+	return nil
 }

@@ -25,8 +25,16 @@ func validParts() parts {
 			{ID: "streets", Name: "Streets", Connections: []string{"library", "docks", "other-streets"}},
 			{ID: "other-streets", Name: "Other Streets", Connections: nil},
 		},
-		investigators: []content.Investigator{{ID: "mandy", Name: "Mandy", StartingLocation: "library"}},
-		ancientOnes:   []content.AncientOne{{ID: "azathoth", Name: "Azathoth"}},
+		investigators: []content.Investigator{{
+			ID: "mandy", Name: "Mandy", StartingLocation: "library",
+			Sanity: 5, Stamina: 5, Focus: 2, Money: 6, Clues: 4,
+			Sliders: content.Sliders{
+				Speed: []int{1, 2, 3, 4}, Sneak: []int{4, 3, 2, 1},
+				Fight: []int{1, 2, 3, 4}, Will: []int{4, 3, 2, 1},
+				Lore: []int{1, 2, 3, 4}, Luck: []int{4, 3, 2, 1},
+			},
+		}},
+		ancientOnes: []content.AncientOne{{ID: "azathoth", Name: "Azathoth"}},
 	}
 }
 
@@ -77,6 +85,15 @@ func TestNewFailsOnInvalidContent(t *testing.T) {
 		{"an investigator without name", func(p *parts) { p.investigators[0].Name = "" }, []string{"mandy", "name"}},
 		{"an Ancient One without id", func(p *parts) { p.ancientOnes[0].ID = "" }, []string{"ancient ones", "id"}},
 		{"an Ancient One without name", func(p *parts) { p.ancientOnes[0].Name = "" }, []string{"azathoth", "name"}},
+		{"a slider with 3 positions", func(p *parts) { p.investigators[0].Sliders.Fight = []int{1, 2, 3} }, []string{"mandy", "fight", "4"}},
+		{"a slider with 5 positions", func(p *parts) { p.investigators[0].Sliders.Luck = []int{1, 2, 3, 4, 5} }, []string{"mandy", "luck", "4"}},
+		{"a slider without positions", func(p *parts) { p.investigators[0].Sliders.Speed = nil }, []string{"mandy", "speed", "4"}},
+		{"a negative slider value", func(p *parts) { p.investigators[0].Sliders.Lore[1] = -1 }, []string{"mandy", "lore", "negative"}},
+		{"negative Sanity", func(p *parts) { p.investigators[0].Sanity = -1 }, []string{"mandy", "sanity", "negative"}},
+		{"negative Stamina", func(p *parts) { p.investigators[0].Stamina = -1 }, []string{"mandy", "stamina", "negative"}},
+		{"negative Focus", func(p *parts) { p.investigators[0].Focus = -1 }, []string{"mandy", "focus", "negative"}},
+		{"negative money", func(p *parts) { p.investigators[0].Money = -1 }, []string{"mandy", "money", "negative"}},
+		{"negative clues", func(p *parts) { p.investigators[0].Clues = -1 }, []string{"mandy", "clues", "negative"}},
 		{
 			"a location that connects to its street while the street does not connect back",
 			func(p *parts) { p.streets[0].Connections = []string{"docks", "other-streets"} },

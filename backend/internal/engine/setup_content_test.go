@@ -14,7 +14,14 @@ func smallContent(t *testing.T, ancientOnes ...content.AncientOne) content.Conte
 	loaded, err := content.New(
 		[]content.Area{{ID: "library", Name: "Library", Connections: []string{"streets"}}},
 		[]content.Area{{ID: "streets", Name: "Streets", Connections: []string{"library"}}},
-		[]content.Investigator{{ID: "mandy", Name: "Mandy", StartingLocation: "library"}},
+		[]content.Investigator{{
+			ID: "mandy", Name: "Mandy", StartingLocation: "library",
+			Sliders: content.Sliders{
+				Speed: []int{1, 2, 3, 4}, Sneak: []int{4, 3, 2, 1},
+				Fight: []int{1, 2, 3, 4}, Will: []int{4, 3, 2, 1},
+				Lore: []int{1, 2, 3, 4}, Luck: []int{4, 3, 2, 1},
+			},
+		}},
 		ancientOnes,
 	)
 	if err != nil {

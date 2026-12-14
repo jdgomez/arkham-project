@@ -99,7 +99,7 @@ func validFiles() fstest.MapFS {
 	return fstest.MapFS{
 		"locations.yaml":     {Data: []byte("- id: library\n  name: Library\n  connections: [streets]\n")},
 		"streets.yaml":       {Data: []byte("- id: streets\n  name: Streets\n  connections: [library]\n")},
-		"investigators.yaml": {Data: []byte("- id: mandy\n  name: Mandy\n  starting_location: library\n")},
+		"investigators.yaml": {Data: []byte("- id: mandy\n  name: Mandy\n  starting_location: library\n  sliders:\n    speed: [1, 2, 3, 4]\n    sneak: [1, 2, 3, 4]\n    fight: [1, 2, 3, 4]\n    will: [1, 2, 3, 4]\n    lore: [1, 2, 3, 4]\n    luck: [1, 2, 3, 4]\n")},
 		"ancient-ones.yaml":  {Data: []byte("- id: azathoth\n  name: Azathoth\n")},
 	}
 }
