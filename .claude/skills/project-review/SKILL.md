@@ -31,7 +31,8 @@ Check the change against each rule. Report only what you can point at (file and 
 - **Engine rules (D17):** each rule has table-driven unit tests; behavior spanning several Actions is covered by a seed-based scenario test that plays a scripted sequence of Actions and checks the resulting Game State.
 - **Front end (D17):** few component tests; a milestone's main player paths are covered by Playwright E2E tests before the milestone closes.
 - **Randomness in tests (D14, D17):** rule tests inject fixed dice or shuffles through the engine's randomness source and state them in the test; a rule test that depends on a particular seed producing the right dice is a finding. Scenario tests use the real seeded source.
-- **Content (D13):** the validation test runs over all of `content/`.
+- **Guard tests (D17):** a test that an action must be rejected (or that something stays unchanged) is shown red against a permissive stub that does the forbidden thing; the pull request body lists that evidence. A guard test seen only passing against a do-nothing stub is a finding.
+- **Content (D13):** the validation test runs over all of `content/`. Required sheet keys whose zero is legitimate (e.g. `clues: 0`) are rejected by the loader (`contentyaml`) when missing or null; `content.New` cannot tell them from a zero.
 
 ## Not rules here
 

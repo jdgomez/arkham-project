@@ -18,7 +18,7 @@ Game content as YAML (D13 in `docs/architecture.md`). The owner's copy is the **
 | Lo Innombrable | The Unnamable |
 | Isla Ignota | Unvisited Isle |
 
-Other place names follow the English edition: Library, Administration, Science Building, Merchant District, Miskatonic U. (the Spanish names were not recorded here; check against the photos if in doubt).
+The other place names (Library, Administration, Science Building, Merchant District, Miskatonic U.) use the English edition names; their Spanish counterparts were not recorded and the mapping is not yet verified against the photos.
 
 ## Investigators
 

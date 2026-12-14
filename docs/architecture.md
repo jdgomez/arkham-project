@@ -117,7 +117,7 @@ Refinement _(2026-12-14)_: the generator is `math/rand/v2` PCG seeded from the g
 ### D18 - The engine takes content as an argument
 _2026-12-14_
 
-`engine.Apply` and `engine.AvailableActions` take `content.Content` as their first argument. The Game State stores ids only (investigators, locations, cards), never copies of content, so saves (D14) stay small and content changes are not frozen into old games.
+`engine.Apply` and `engine.AvailableActions` take `content.Content` as their first argument. The Game State keeps referencing content by id only.
 
 ### D19 - Investigator abilities are display-only content for now
 _2026-12-14_
