@@ -2,6 +2,7 @@
   import Board from './Board.svelte';
   import Investigators from './Investigators.svelte';
   import ActionList from './ActionList.svelte';
+  import LastCheck from './LastCheck.svelte';
   import { fetchGame, sendAction } from './api';
   import { DemoGameID, type Action, type PlayerView } from './generated/engine';
 
@@ -55,6 +56,14 @@
         <li>{event}</li>
       {/each}
     </ul>
+  {/if}
+  {#if view.lastCheck}
+    {@const rolled = view.lastCheck}
+    <LastCheck
+      check={rolled}
+      investigatorName={view.investigators.find((i) => i.id === rolled.investigator)?.name ??
+        rolled.investigator}
+    />
   {/if}
   <ActionList
     actions={view.availableActions}
