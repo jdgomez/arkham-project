@@ -89,6 +89,10 @@ export interface CheckRecord {
 }
 
 //////////
+// source: encounter.go
+
+
+//////////
 // source: encounter_draw.go
 
 

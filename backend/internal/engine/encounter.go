@@ -41,6 +41,9 @@ func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id strin
 			change(state, sheet, effect.Stat, effect.Amount)
 		case content.EffectLose:
 			change(state, sheet, effect.Stat, -effect.Amount)
+			if event := collapse(state, sheet, effect.Stat); event != "" {
+				game.Events = append(game.Events, event)
+			}
 		case content.EffectPending:
 			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
 		case content.EffectCheck:
@@ -69,6 +72,32 @@ func change(state *InvestigatorState, sheet content.Investigator, stat content.S
 	case content.StatClues:
 		state.Clues = max(state.Clues+delta, 0)
 	}
+}
+
+// halves is the divisor of "half their clues".
+const halves = 2
+
+// collapse applies the MVP adaptation of being knocked unconscious (Stamina at
+// 0) or driven insane (Sanity at 0): the investigator loses half their clues,
+// rounded down, the stat is set to 1 and they stay where they are. It returns
+// the event, or "" when the stat is not 0.
+//
+// Rulebook: "Knocked Unconscious" and "Driven Insane". St. Mary's Hospital and
+// Arkham Asylum are not on the MVP map, so the move is left out.
+func collapse(state *InvestigatorState, sheet content.Investigator, stat content.Stat) string {
+	var event string
+	switch {
+	case stat == content.StatStamina && state.Stamina == 0:
+		state.Stamina = 1
+		event = sheet.Name + ": knocked unconscious"
+	case stat == content.StatSanity && state.Sanity == 0:
+		state.Sanity = 1
+		event = sheet.Name + ": driven insane"
+	default:
+		return ""
+	}
+	state.Clues -= state.Clues / halves
+	return event
 }
 
 // skillValue is the investigator's value of a skill at their slider positions.

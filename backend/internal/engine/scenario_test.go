@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/jdgomez/arkham-project/backend/internal/engine"
@@ -53,5 +54,42 @@ func TestEndingPhasesAdvancesTurnAfterTurn(t *testing.T) {
 					game.Turn, game.Phase, test.wantTurn, test.wantPhase)
 			}
 		})
+	}
+}
+
+// Scenario on the demo seed: standing still in the Library, Mandy draws "lose 1
+// Sanity" on turn 24 with Sanity already at 1 and 4 clues.
+func TestDemoSeedDrivesMandyInsaneOnTurn24(t *testing.T) {
+	var actions []engine.Action
+	for range 23 {
+		actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"})
+		actions = append(actions, restOfTurn()...)
+	}
+	actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"},
+		endMovement, endMovement, drawEncounter) // Michael draws first on turn 24
+	before := play(t, actions...)
+	mandyBefore := stateOfInvestigator(t, before, "mandy-thompson")
+	if before.Turn != 24 || mandyBefore.Sanity != 1 || mandyBefore.Clues != 4 {
+		t.Fatalf("precondition: turn %d, Mandy Sanity %d and %d clues; want turn 24, Sanity 1, 4 clues",
+			before.Turn, mandyBefore.Sanity, mandyBefore.Clues)
+	}
+
+	got, err := engine.Apply(loadContent(t), before, drawEncounter)
+
+	if err != nil {
+		t.Fatalf("Apply returned error: %v", err)
+	}
+	mandy := stateOfInvestigator(t, got, "mandy-thompson")
+	if mandy.Sanity != 1 || mandy.Clues != 2 || mandy.Location != "library" {
+		t.Errorf("Mandy = Sanity %d, %d clues at %q; want Sanity 1, 2 clues at library",
+			mandy.Sanity, mandy.Clues, mandy.Location)
+	}
+	want := []string{
+		"Mandy Thompson draws: A book in a dark corner of the library whispers terrible things to you. You lose 1 Sanity.",
+		"Mandy Thompson: lose 1 Sanity",
+		"Mandy Thompson: driven insane",
+	}
+	if !reflect.DeepEqual(got.Events, want) {
+		t.Errorf("events = %q, want %q", got.Events, want)
 	}
 }

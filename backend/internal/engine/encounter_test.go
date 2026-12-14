@@ -3,6 +3,7 @@ package engine_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/jdgomez/arkham-project/backend/internal/content"
@@ -165,4 +166,78 @@ func TestAGameStartsWithNoEvents(t *testing.T) {
 	if events := viewOf(t, demoGame(t)).Events; events == nil || len(events) != 0 {
 		t.Errorf("events = %#v, want an empty list", events)
 	}
+}
+
+// Rulebook: "Knocked Unconscious" / "Driven Insane" - at 0 Stamina (or Sanity)
+// the investigator loses half their Clue tokens, rounded down. MVP adaptation:
+// the stat is set to 1 and they stay where they are.
+func TestReachingZeroStaminaOrSanityKnocksOutOrDrivesInsane(t *testing.T) {
+	tests := []struct {
+		name       string
+		before     func(*engine.InvestigatorState)
+		effects    []content.Effect
+		want       func(*engine.InvestigatorState)
+		wantEvents []string
+	}{
+		{"5 clues and Stamina 2, losing 3 Stamina",
+			func(s *engine.InvestigatorState) { s.Clues = 5; s.Stamina = 2 },
+			[]content.Effect{{Type: content.EffectLose, Stat: content.StatStamina, Amount: 3}},
+			func(s *engine.InvestigatorState) { s.Clues = 3; s.Stamina = 1 },
+			[]string{"Mandy Thompson: knocked unconscious"}},
+		{"3 clues and Sanity 1, losing 1 Sanity",
+			func(s *engine.InvestigatorState) { s.Clues = 3; s.Sanity = 1 },
+			[]content.Effect{{Type: content.EffectLose, Stat: content.StatSanity, Amount: 1}},
+			func(s *engine.InvestigatorState) { s.Clues = 2; s.Sanity = 1 },
+			[]string{"Mandy Thompson: driven insane"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := withInvestigator(t, demoGame(t), "mandy-thompson", test.before)
+			want := stateOfInvestigator(t, game, "mandy-thompson")
+			if want.Location != "library" {
+				t.Fatalf("precondition: Mandy is at %q, want library", want.Location)
+			}
+			test.want(&want)
+
+			got, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson", test.effects)
+
+			if err != nil {
+				t.Fatalf("ApplyEffects returned error: %v", err)
+			}
+			if state := stateOfInvestigator(t, got, "mandy-thompson"); !reflect.DeepEqual(state, want) {
+				t.Errorf("investigator = %+v, want %+v", state, want)
+			}
+			if !reflect.DeepEqual(got.Events, test.wantEvents) {
+				t.Errorf("events = %q, want %q", got.Events, test.wantEvents)
+			}
+		})
+	}
+}
+
+// Reaching 1 or more is not 0: nothing happens beyond the loss.
+func TestLosingToAboveZeroDoesNotKnockOut(t *testing.T) {
+	game := demoGame(t)
+	got, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson",
+		[]content.Effect{{Type: content.EffectLose, Stat: content.StatStamina, Amount: 4}})
+	if err != nil {
+		t.Fatalf("ApplyEffects returned error: %v", err)
+	}
+	state := stateOfInvestigator(t, got, "mandy-thompson")
+	if state.Stamina != 1 || state.Clues != 4 || len(got.Events) != 0 {
+		t.Errorf("state = %+v, events = %q; want Stamina 1, 4 clues, no events", state, got.Events)
+	}
+}
+
+// withInvestigator returns the game after changing one investigator's state.
+func withInvestigator(t *testing.T, game engine.Game, id string, change func(*engine.InvestigatorState)) engine.Game {
+	t.Helper()
+	game.Investigators = slices.Clone(game.Investigators)
+	for i := range game.Investigators {
+		if game.Investigators[i].ID == id {
+			change(&game.Investigators[i])
+			return game
+		}
+	}
+	t.Fatalf("investigator %q not in the game", id)
+	return game
 }
