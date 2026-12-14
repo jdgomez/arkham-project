@@ -139,17 +139,22 @@ func TestADelayedInvestigatorIsSkippedInTheNextMovement(t *testing.T) {
 }
 
 func TestADelayedInvestigatorMissesOnlyOneMovement(t *testing.T) {
-	game := playOn(t, delayed(t, "mandy-thompson"), done, done)
-	if game.Active != "michael-mcglen" {
-		t.Fatalf("active = %q, want Michael: Mandy is skipped", game.Active)
+	// The real turn from Upkeep: Mandy is skipped, Michael ends his Movement,
+	// and the Arkham Encounters, Other World and Mythos phases end the turn.
+	turn := []engine.Action{done, done, endMovement, drawEncounter, drawEncounter, endPhase, endPhase}
+	// Turn 2 starts with Michael as the first player: both Upkeeps, then Movement.
+	game := playOn(t, delayed(t, "mandy-thompson"), turn...)
+	if game.Turn != 2 || game.Phase != engine.PhaseUpkeep {
+		t.Fatalf("game = turn %d, %q; want turn 2, Upkeep", game.Turn, game.Phase)
 	}
-	// The rest of the turn is not what this test is about: jump to its end.
-	game.Phase = engine.PhaseMythos
 
-	got := playOn(t, game, endPhase, done, done, endMovement)
+	got := playOn(t, game, done, done, endMovement)
 
 	if got.Phase != engine.PhaseMovement || got.Active != "mandy-thompson" {
-		t.Fatalf("phase = %q, active = %q; want Movement with Mandy, who moves this turn", got.Phase, got.Active)
+		t.Fatalf("phase = %q, active = %q; want Movement with Mandy, who moves after Michael", got.Phase, got.Active)
+	}
+	if stateOfInvestigator(t, got, "mandy-thompson").Delayed {
+		t.Errorf("mandy-thompson is still Delayed, want not")
 	}
 	if len(got.Events) != 0 {
 		t.Errorf("events = %q, want none: Mandy is not Delayed any more", got.Events)
