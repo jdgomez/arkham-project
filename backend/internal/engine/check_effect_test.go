@@ -63,3 +63,46 @@ func setLoreLuck(game *engine.Game, id string, position int) {
 		}
 	}
 }
+
+// The view shows the last roll: die faces, successes and pass or fail.
+func TestTheViewShowsTheLastRoll(t *testing.T) {
+	check := content.Effect{Type: content.EffectCheck, Skill: content.SkillLore, Modifier: -1, Required: 1}
+	tests := []struct {
+		name         string
+		investigator string
+		loreLuck     int
+		faces        []int
+		want         engine.CheckRecord
+	}{
+		{"Mandy rolls 5, 2 and passes", "mandy-thompson", 2, []int{5, 2},
+			engine.CheckRecord{Investigator: "mandy-thompson", Skill: "lore", Dice: []int{5, 2}, Successes: 1, Passed: true}},
+		{"Mandy rolls 4, 2 and fails", "mandy-thompson", 2, []int{4, 2},
+			engine.CheckRecord{Investigator: "mandy-thompson", Skill: "lore", Dice: []int{4, 2}, Successes: 0, Passed: false}},
+		{"Michael rolls 6, 5 and passes", "michael-mcglen", 3, []int{6, 5},
+			engine.CheckRecord{Investigator: "michael-mcglen", Skill: "lore", Dice: []int{6, 5}, Successes: 2, Passed: true}},
+		{"Michael rolls 1, 3 and fails", "michael-mcglen", 3, []int{1, 3},
+			engine.CheckRecord{Investigator: "michael-mcglen", Skill: "lore", Dice: []int{1, 3}, Successes: 0, Passed: false}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := demoGame(t)
+			setLoreLuck(&game, test.investigator, test.loreLuck)
+
+			got, err := engine.ApplyEffectsWithDice(loadContent(t), &fixedDice{faces: test.faces}, game, test.investigator, []content.Effect{check})
+
+			if err != nil {
+				t.Fatalf("ApplyEffectsWithDice returned error: %v", err)
+			}
+			view := viewOf(t, got)
+			if !reflect.DeepEqual(view.LastCheck, &test.want) {
+				t.Errorf("last check = %+v, want %+v", view.LastCheck, &test.want)
+			}
+		})
+	}
+}
+
+func TestTheViewHasNoLastRollBeforeAnyCheck(t *testing.T) {
+	if view := viewOf(t, demoGame(t)); view.LastCheck != nil {
+		t.Errorf("last check = %+v, want none", view.LastCheck)
+	}
+}

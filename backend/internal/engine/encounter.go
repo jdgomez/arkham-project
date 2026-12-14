@@ -101,8 +101,13 @@ func resolveCheck(loaded content.Content, dice Dice, game Game, index int, effec
 	if err != nil {
 		return game, fmt.Errorf("applying effects: %w", err)
 	}
+	result := RollCheck(dice, skill, effect.Modifier, effect.Required)
+	game.LastCheck = &CheckRecord{
+		Investigator: state.ID, Skill: effect.Skill,
+		Dice: result.Dice, Successes: result.Successes, Passed: result.Passed,
+	}
 	branch := effect.OnFailure
-	if RollCheck(dice, skill, effect.Modifier, effect.Required).Passed {
+	if result.Passed {
 		branch = effect.OnSuccess
 	}
 	return ApplyEffectsWithDice(loaded, dice, game, state.ID, branch)

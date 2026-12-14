@@ -46,6 +46,7 @@ type PlayerView struct {
 	Active           string             `json:"active"`
 	AvailableActions []Action           `json:"availableActions"`
 	Events           []string           `json:"events"`
+	LastCheck        *CheckRecord       `json:"lastCheck"`
 }
 
 // ViewOf composes the player's view of a game: the content its ids refer to,
@@ -70,6 +71,7 @@ func ViewOf(loaded content.Content, game Game) (PlayerView, error) {
 		Active:           game.Active,
 		AvailableActions: AvailableActions(loaded, game),
 		Events:           append([]string{}, game.Events...),
+		LastCheck:        game.LastCheck,
 	}, nil
 }
 

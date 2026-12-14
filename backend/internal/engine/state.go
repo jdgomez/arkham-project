@@ -28,6 +28,8 @@ type Game struct {
 	FirstPlayer   string              `json:"firstPlayer"`
 	Active        string              `json:"active"`
 	Events        []string            `json:"events"`
+	// LastCheck is the last skill check rolled since the player's last Action.
+	LastCheck *CheckRecord `json:"lastCheck"`
 	// Decks holds the cards of each district's encounter deck, top card first.
 	Decks map[string][]string `json:"decks"`
 	// Encounters is every encounter resolved so far, in order.

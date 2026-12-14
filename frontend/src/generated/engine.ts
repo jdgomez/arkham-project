@@ -81,6 +81,17 @@ export interface CheckResult {
   successes: number /* int */;
   passed: boolean;
 }
+/**
+ * CheckRecord is a skill check that was rolled: who rolled which skill, the
+ * faces, the successes and the outcome.
+ */
+export interface CheckRecord {
+  investigator: string;
+  skill: any /* content.Skill */;
+  dice: number /* int */[];
+  successes: number /* int */;
+  passed: boolean;
+}
 
 //////////
 // source: encounter_draw.go
@@ -128,6 +139,10 @@ export interface Game {
   firstPlayer: string;
   active: string;
   events: string[];
+  /**
+   * LastCheck is the last skill check rolled since the player's last Action.
+   */
+  lastCheck?: CheckRecord;
   /**
    * Decks holds the cards of each district's encounter deck, top card first.
    */
@@ -219,4 +234,5 @@ export interface PlayerView {
   active: string;
   availableActions: Action[];
   events: string[];
+  lastCheck?: CheckRecord;
 }

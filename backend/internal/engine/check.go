@@ -1,5 +1,7 @@
 package engine
 
+import "github.com/jdgomez/arkham-project/backend/internal/content"
+
 // Dice is the source of die rolls. The engine takes it as a seam so rule tests
 // can state their dice explicitly (D17).
 type Dice interface {
@@ -40,4 +42,14 @@ func RollCheck(dice Dice, skill, modifier, required int) CheckResult {
 	}
 	result.Passed = result.Successes >= required
 	return result
+}
+
+// CheckRecord is a skill check that was rolled: who rolled which skill, the
+// faces, the successes and the outcome.
+type CheckRecord struct {
+	Investigator string        `json:"investigator"`
+	Skill        content.Skill `json:"skill"`
+	Dice         []int         `json:"dice"`
+	Successes    int           `json:"successes"`
+	Passed       bool          `json:"passed"`
 }
