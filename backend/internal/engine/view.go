@@ -43,6 +43,8 @@ type PlayerView struct {
 	AvailableActions []Action `json:"availableActions"`
 	// Events are the recent happenings, oldest first.
 	Events []string `json:"events"`
+	// LastRoll is the latest skill check, absent before any.
+	LastRoll *LastRoll `json:"lastRoll,omitempty"`
 }
 
 // ViewOf composes the player's view of a game: the content its ids refer to,
@@ -66,6 +68,7 @@ func ViewOf(loaded content.Content, game Game) (PlayerView, error) {
 		FirstPlayer:      game.FirstPlayer,
 		AvailableActions: AvailableActions(loaded, game),
 		Events:           append([]string{}, game.Events...),
+		LastRoll:         game.LastRoll,
 	}, nil
 }
 

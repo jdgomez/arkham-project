@@ -61,6 +61,14 @@ type Effect struct {
 	Stat   string `yaml:"stat"`
 	Amount int    `yaml:"amount"`
 	Text   string `yaml:"text"`
+	// Skill, Modifier and Required describe a "check": the investigator rolls
+	// Skill plus Modifier dice and needs Required successes; Pass or Fail
+	// apply after the roll.
+	Skill    string   `yaml:"skill"`
+	Modifier int      `yaml:"modifier"`
+	Required int      `yaml:"required"`
+	Pass     []Effect `yaml:"pass"`
+	Fail     []Effect `yaml:"fail"`
 }
 
 // Entry is what a card says for one location of its district. The text is for
@@ -364,8 +372,29 @@ func validateEffect(effect Effect) error {
 		if effect.Text == "" {
 			return fmt.Errorf("pending effect has no text")
 		}
+	case "check":
+		return validateCheck(effect)
 	default:
 		return fmt.Errorf("unknown effect type %q", effect.Type)
+	}
+	return nil
+}
+
+var checkSkills = []string{"speed", "sneak", "fight", "will", "lore", "luck"}
+
+func validateCheck(effect Effect) error {
+	if !slices.Contains(checkSkills, effect.Skill) {
+		return fmt.Errorf("check on unknown skill %q", effect.Skill)
+	}
+	if effect.Required <= 0 {
+		return fmt.Errorf("check on %s requires %d successes, want a positive number", effect.Skill, effect.Required)
+	}
+	for _, branch := range [][]Effect{effect.Pass, effect.Fail} {
+		for _, inner := range branch {
+			if err := validateEffect(inner); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

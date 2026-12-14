@@ -68,6 +68,16 @@ export interface Effect {
   stat: string;
   amount: number /* int */;
   text: string;
+  /**
+   * Skill, Modifier and Required describe a "check": the investigator rolls
+   * Skill plus Modifier dice and needs Required successes; Pass or Fail
+   * apply after the roll.
+   */
+  skill: string;
+  modifier: number /* int */;
+  required: number /* int */;
+  pass: Effect[];
+  fail: Effect[];
 }
 /**
  * Entry is what a card says for one location of its district. The text is for

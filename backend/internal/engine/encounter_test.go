@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -88,5 +89,75 @@ func TestArkhamEncountersSkipsAnInvestigatorInTheStreets(t *testing.T) {
 	}
 	if view := viewOf(t, game); !slices.Contains(view.Events, "Mandy Thompson: skipped (no actions)") {
 		t.Errorf("events = %q, want Mandy's skip", view.Events)
+	}
+}
+
+// Rulebook: "Skill Checks" - roll as many dice as the skill plus the modifier;
+// each 5 or 6 is a success; the check passes with the required successes.
+func TestResolveEntryRollsASkillCheck(t *testing.T) {
+	check := content.Entry{Effects: []content.Effect{{
+		Type: "check", Skill: "lore", Modifier: -1, Required: 1,
+		Pass: []content.Effect{{Type: "gain", Stat: "clues", Amount: 1}},
+		Fail: []content.Effect{{Type: "lose", Stat: "sanity", Amount: 1}},
+	}}}
+	tests := []struct {
+		name      string
+		dice      []int
+		wantRoll  engine.LastRoll
+		wantClues int
+		wantSan   int
+	}{
+		{"rolls 5, 2", []int{5, 2}, engine.LastRoll{Skill: "lore", Dice: []int{5, 2}, Successes: 1, Passed: true}, 1, 0},
+		{"rolls 4, 2", []int{4, 2}, engine.LastRoll{Skill: "lore", Dice: []int{4, 2}, Successes: 0, Passed: false}, 0, -1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			start := demoGame(t)
+			start.Investigators[0].Sliders.LoreLuck = 2 // Mandy's Lore is 3
+			id := start.Investigators[0].ID
+
+			asked := 0
+			got := engine.ResolveEntryWith(loadContent(t), start, id, check, func(count int) []int {
+				asked = count
+				return test.dice
+			})
+
+			if asked != 2 {
+				t.Errorf("dice asked = %d, want 2 (Lore 3, modifier -1)", asked)
+			}
+
+			if !reflect.DeepEqual(got.LastRoll, &test.wantRoll) {
+				t.Errorf("last roll = %+v, want %+v", got.LastRoll, test.wantRoll)
+			}
+			if got.Investigators[0].Clues != start.Investigators[0].Clues+test.wantClues ||
+				got.Investigators[0].Sanity != start.Investigators[0].Sanity+test.wantSan {
+				t.Errorf("investigator = %+v, from %+v", got.Investigators[0], start.Investigators[0])
+			}
+			if view := viewOf(t, got); !reflect.DeepEqual(view.LastRoll, &test.wantRoll) {
+				t.Errorf("view last roll = %+v, want %+v", view.LastRoll, test.wantRoll)
+			}
+		})
+	}
+}
+
+// Rulebook: "Skill Checks" - with a skill plus modifier of 0 or less no dice
+// are rolled and the check fails.
+func TestResolveEntryFailsACheckWithoutDice(t *testing.T) {
+	check := content.Entry{Effects: []content.Effect{{
+		Type: "check", Skill: "lore", Modifier: -5, Required: 1,
+		Fail: []content.Effect{{Type: "lose", Stat: "sanity", Amount: 1}},
+	}}}
+	start := demoGame(t)
+
+	got := engine.ResolveEntryWith(loadContent(t), start, start.Investigators[0].ID, check, func(int) []int {
+		t.Error("dice were rolled")
+		return nil
+	})
+
+	if got.LastRoll == nil || got.LastRoll.Passed || len(got.LastRoll.Dice) != 0 {
+		t.Errorf("last roll = %+v, want a failure with no dice", got.LastRoll)
+	}
+	if got.Investigators[0].Sanity != start.Investigators[0].Sanity-1 {
+		t.Errorf("Sanity = %d, want the failure branch applied", got.Investigators[0].Sanity)
 	}
 }

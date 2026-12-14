@@ -75,6 +75,16 @@ export const ActionEndMovement: ActionType = "End movement";
 export const ActionEncounter: ActionType = "Encounter";
 
 //////////
+// source: encounter.go
+
+/**
+ * Dice is the randomness source of the engine: it returns count die faces,
+ * each from 1 to 6. Rule tests give fixed faces; nil means the game's seeded
+ * generator.
+ */
+export type Dice = any;
+
+//////////
 // source: setup.go
 
 /**
@@ -141,6 +151,10 @@ export interface Game {
    */
   draws: number /* uint64 */;
   /**
+   * LastRoll is the latest skill check rolled, nil before any.
+   */
+  lastRoll?: LastRoll;
+  /**
    * Decks holds, per district id, the order of its encounter cards.
    */
   decks?: { [key: string]: string[]};
@@ -174,6 +188,15 @@ export interface SliderPositions {
   speedSneak: number /* int */;
   fightWill: number /* int */;
   loreLuck: number /* int */;
+}
+/**
+ * LastRoll is the latest skill check: the faces rolled and how it ended.
+ */
+export interface LastRoll {
+  skill: string;
+  dice: number /* int */[];
+  successes: number /* int */;
+  passed: boolean;
 }
 
 //////////
@@ -226,4 +249,8 @@ export interface PlayerView {
    * Events are the recent happenings, oldest first.
    */
   events: string[];
+  /**
+   * LastRoll is the latest skill check, absent before any.
+   */
+  lastRoll?: LastRoll;
 }

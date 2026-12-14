@@ -40,6 +40,8 @@ type Game struct {
 	// Draws counts the random numbers taken so far from the generator seeded
 	// by Seed, which all randomness comes from.
 	Draws uint64 `json:"draws"`
+	// LastRoll is the latest skill check rolled, nil before any.
+	LastRoll *LastRoll `json:"lastRoll,omitempty"`
 	// Decks holds, per district id, the order of its encounter cards.
 	Decks map[string][]string `json:"decks,omitempty"`
 }
@@ -88,4 +90,12 @@ func (s *SliderPositions) position(slider Slider) *int {
 		return &s.LoreLuck
 	}
 	return &s.SpeedSneak
+}
+
+// LastRoll is the latest skill check: the faces rolled and how it ended.
+type LastRoll struct {
+	Skill     string `json:"skill"`
+	Dice      []int  `json:"dice"`
+	Successes int    `json:"successes"`
+	Passed    bool   `json:"passed"`
 }

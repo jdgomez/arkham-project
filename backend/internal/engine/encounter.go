@@ -16,6 +16,17 @@ import (
 // Rulebook: "Arkham Encounters" - the investigator does what the card says;
 // Stamina and Sanity never go above the sheet's maximum.
 func ResolveEntry(loaded content.Content, game Game, investigator string, entry content.Entry) Game {
+	return ResolveEntryWith(loaded, game, investigator, entry, nil)
+}
+
+// Dice is the randomness source of the engine: it returns count die faces,
+// each from 1 to 6. Rule tests give fixed faces; nil means the game's seeded
+// generator.
+type Dice func(count int) []int
+
+// ResolveEntryWith is ResolveEntry rolling the dice of its checks with the
+// given source.
+func ResolveEntryWith(loaded content.Content, game Game, investigator string, entry content.Entry, dice Dice) Game {
 	index := slices.IndexFunc(game.Investigators, func(i InvestigatorState) bool { return i.ID == investigator })
 	sheet, known := loaded.Investigator(investigator)
 	if index < 0 || !known {
@@ -23,18 +34,83 @@ func ResolveEntry(loaded content.Content, game Game, investigator string, entry 
 	}
 	game.Investigators = slices.Clone(game.Investigators)
 	game.Events = slices.Clone(game.Events)
-	for _, effect := range entry.Effects {
-		if effect.Type == "pending" {
-			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
-			continue
+	if dice == nil {
+		dice = func(count int) []int {
+			faces := make([]int, count)
+			for i := range faces {
+				faces[i] = game.randomBelow(dieFaces) + 1
+			}
+			return faces
 		}
-		amount := effect.Amount
-		if effect.Type == "lose" {
-			amount = -amount
-		}
-		applyChange(&game.Investigators[index], sheet, effect.Stat, amount)
 	}
+	applyEffects(&game, sheet, index, entry.Effects, dice)
 	return game
+}
+
+// dieFaces is the number of faces of a die; a 5 or a 6 is a success.
+const (
+	dieFaces         = 6
+	successThreshold = 5
+)
+
+func applyEffects(game *Game, sheet content.Investigator, index int, effects []content.Effect, dice Dice) {
+	for _, effect := range effects {
+		switch effect.Type {
+		case "pending":
+			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
+		case "check":
+			passed := rollCheck(game, sheet, index, effect, dice)
+			branch := effect.Fail
+			if passed {
+				branch = effect.Pass
+			}
+			applyEffects(game, sheet, index, branch, dice)
+		default:
+			amount := effect.Amount
+			if effect.Type == "lose" {
+				amount = -amount
+			}
+			applyChange(&game.Investigators[index], sheet, effect.Stat, amount)
+		}
+	}
+}
+
+// rollCheck rolls the skill plus the modifier in dice, records the roll and
+// says whether it reached the required successes.
+//
+// Rulebook: "Skill Checks" - each 5 or 6 is a success; with 0 or fewer dice
+// the check fails.
+func rollCheck(game *Game, sheet content.Investigator, index int, effect content.Effect, dice Dice) bool {
+	count := skillValue(skillsOf(sheet.Sliders, game.Investigators[index].Sliders), effect.Skill) + effect.Modifier
+	faces := []int{}
+	if count > 0 {
+		faces = dice(count)
+	}
+	successes := 0
+	for _, face := range faces {
+		if face >= successThreshold {
+			successes++
+		}
+	}
+	passed := count > 0 && successes >= effect.Required
+	game.LastRoll = &LastRoll{Skill: effect.Skill, Dice: faces, Successes: successes, Passed: passed}
+	return passed
+}
+
+func skillValue(skills SkillsView, skill string) int {
+	switch skill {
+	case "speed":
+		return skills.Speed
+	case "sneak":
+		return skills.Sneak
+	case "fight":
+		return skills.Fight
+	case "will":
+		return skills.Will
+	case "lore":
+		return skills.Lore
+	}
+	return skills.Luck
 }
 
 // applyChange adds the amount to the stat, keeping Stamina and Sanity within
