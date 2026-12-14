@@ -55,3 +55,26 @@ func TestEndingPhasesAdvancesTurnAfterTurn(t *testing.T) {
 		})
 	}
 }
+
+// Rulebook: "Mythos" - at the end of the Mythos phase the first player token
+// passes to the next investigator.
+func TestFirstPlayerPassesOnAtTheEndOfMythos(t *testing.T) {
+	tests := []struct {
+		name  string
+		turns int
+		want  string
+	}{
+		{"turn 1", 0, "mandy-thompson"},
+		{"turn 2", 1, "michael-mcglen"},
+		{"turn 3", 2, "mandy-thompson"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := play(t, wholeTurns(test.turns)...)
+
+			if game.FirstPlayer != test.want || game.Active != test.want {
+				t.Errorf("first player %q, active %q; want both %q", game.FirstPlayer, game.Active, test.want)
+			}
+		})
+	}
+}

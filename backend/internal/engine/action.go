@@ -162,6 +162,9 @@ func endPhase(game Game) (Game, error) {
 	if next == len(phaseOrder) {
 		game.Turn++
 		next = 0
+		if order := playerOrder(game); len(order) > 1 {
+			game.FirstPlayer = order[1]
+		}
 	}
 	game.Phase = phaseOrder[next]
 	game.Active = game.FirstPlayer
