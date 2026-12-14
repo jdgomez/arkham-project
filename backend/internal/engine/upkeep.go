@@ -95,13 +95,17 @@ func stateOf(game Game, id string) (InvestigatorState, bool) {
 	return game.Investigators[index], true
 }
 
+// sliderPosition points at the position of the given slider pair. An unknown
+// slider is a programming error, so it panics instead of picking a pair.
 func sliderPosition(settings *SliderSettings, slider Slider) *int {
 	switch slider {
+	case SliderSpeedSneak:
+		return &settings.SpeedSneak
 	case SliderFightWill:
 		return &settings.FightWill
 	case SliderLoreLuck:
 		return &settings.LoreLuck
 	default:
-		return &settings.SpeedSneak
+		panic("engine: unknown slider " + string(slider))
 	}
 }

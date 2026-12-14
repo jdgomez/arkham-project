@@ -28,36 +28,65 @@ func hasShiftAction(actions []engine.Action) bool {
 	return slices.ContainsFunc(actions, func(a engine.Action) bool { return a.Type == engine.ActionShiftSlider })
 }
 
-// Rulebook: "Upkeep Phase" - Focus: the investigator may move their sliders,
-// one step costing one point of Focus.
-func TestShiftingASliderSpendsOneFocusPoint(t *testing.T) {
-	game := play(t, shift(engine.SliderSpeedSneak, engine.DirectionRight))
-
-	mandy := investigator(t, game, "mandy-thompson")
-	if mandy.Sliders != (engine.SliderSettings{SpeedSneak: 1}) {
-		t.Errorf("sliders = %+v, want speed/sneak moved one step", mandy.Sliders)
+func checkAvailable(t *testing.T, got []engine.Action, wantShifts, wantOnlyDone bool) {
+	t.Helper()
+	if hasShiftAction(got) != wantShifts {
+		t.Errorf("slider Actions available = %t, want %t (actions %+v)", !wantShifts, wantShifts, got)
 	}
-	view := viewOf(t, game)
-	if view.Investigators[0].FocusLeft != 1 {
-		t.Errorf("Mandy's focus left = %d, want 1", view.Investigators[0].FocusLeft)
-	}
-	if view.Investigators[0].Skills.Speed != 2 {
-		t.Errorf("Mandy's Speed = %d, want 2 after one step", view.Investigators[0].Skills.Speed)
-	}
-	if !hasShiftAction(view.AvailableActions) {
-		t.Errorf("available actions = %+v, want slider Actions while Focus is left", view.AvailableActions)
+	if wantOnlyDone && !slices.Equal(got, []engine.Action{done}) {
+		t.Errorf("available actions = %+v, want only Done", got)
 	}
 }
 
-func TestWithoutFocusLeftOnlyDoneIsAvailable(t *testing.T) {
-	game := play(t,
-		shift(engine.SliderSpeedSneak, engine.DirectionRight),
-		shift(engine.SliderFightWill, engine.DirectionRight),
-	)
+// Rulebook: "Upkeep Phase" - Focus: the investigator may move their sliders,
+// one step costing one point of Focus.
+func TestFocusRules(t *testing.T) {
+	tests := []struct {
+		name            string
+		actions         []engine.Action
+		wantSliders     engine.SliderSettings
+		wantFocusLeft   int
+		wantSpeed       int
+		wantShiftsAvail bool
+		wantOnlyDone    bool
+	}{
+		{
+			name:            "one shift spends one Focus point",
+			actions:         []engine.Action{shift(engine.SliderSpeedSneak, engine.DirectionRight)},
+			wantSliders:     engine.SliderSettings{SpeedSneak: 1},
+			wantFocusLeft:   1,
+			wantSpeed:       2,
+			wantShiftsAvail: true,
+		},
+		{
+			name: "without Focus left only Done is available",
+			actions: []engine.Action{
+				shift(engine.SliderSpeedSneak, engine.DirectionRight),
+				shift(engine.SliderFightWill, engine.DirectionRight),
+			},
+			wantSliders:   engine.SliderSettings{SpeedSneak: 1, FightWill: 1},
+			wantFocusLeft: 0,
+			wantSpeed:     2,
+			wantOnlyDone:  true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := play(t, test.actions...)
 
-	got := viewOf(t, game).AvailableActions
-	if !slices.Equal(got, []engine.Action{done}) {
-		t.Errorf("available actions = %+v, want only Done", got)
+			mandy := investigator(t, game, "mandy-thompson")
+			if mandy.Sliders != test.wantSliders {
+				t.Errorf("sliders = %+v, want %+v", mandy.Sliders, test.wantSliders)
+			}
+			view := viewOf(t, game)
+			if view.Investigators[0].FocusLeft != test.wantFocusLeft {
+				t.Errorf("Mandy's focus left = %d, want %d", view.Investigators[0].FocusLeft, test.wantFocusLeft)
+			}
+			if view.Investigators[0].Skills.Speed != test.wantSpeed {
+				t.Errorf("Mandy's Speed = %d, want %d", view.Investigators[0].Skills.Speed, test.wantSpeed)
+			}
+			checkAvailable(t, view.AvailableActions, test.wantShiftsAvail, test.wantOnlyDone)
+		})
 	}
 }
 
@@ -119,25 +148,37 @@ func TestShiftingPastTheEndIsRejected(t *testing.T) {
 // Rulebook: "Turn Sequence" - each phase is resolved investigator by
 // investigator, in player order.
 func TestDoneHandsUpkeepToTheNextInvestigatorAndThenToMovement(t *testing.T) {
-	afterMandy := play(t, done)
-	if afterMandy.Phase != engine.PhaseUpkeep || afterMandy.Active != "michael-mcglen" {
-		t.Errorf("after Mandy: phase %q, active %q; want Upkeep, michael-mcglen", afterMandy.Phase, afterMandy.Active)
+	tests := []struct {
+		name       string
+		actions    []engine.Action
+		wantPhase  engine.Phase
+		wantActive string
+	}{
+		{"after Mandy", []engine.Action{done}, engine.PhaseUpkeep, "michael-mcglen"},
+		{"after Michael", []engine.Action{done, done}, engine.PhaseMovement, ""},
 	}
-	if got := viewOf(t, afterMandy).Active; got != "michael-mcglen" {
-		t.Errorf("view active = %q, want michael-mcglen", got)
-	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := play(t, test.actions...)
 
-	afterMichael := play(t, done, done)
-	if afterMichael.Phase != engine.PhaseMovement {
-		t.Errorf("after Michael: phase %q, want Movement", afterMichael.Phase)
+			if game.Phase != test.wantPhase || game.Active != test.wantActive {
+				t.Errorf("phase %q, active %q; want %q, %q", game.Phase, game.Active, test.wantPhase, test.wantActive)
+			}
+			if got := viewOf(t, game).Active; got != test.wantActive {
+				t.Errorf("view active = %q, want %q", got, test.wantActive)
+			}
+		})
 	}
 }
 
 func TestEachInvestigatorHasTheirOwnFocus(t *testing.T) {
-	game := play(t, done)
+	game := play(t, shift(engine.SliderSpeedSneak, engine.DirectionRight), done)
 
-	michael := viewOf(t, game).Investigators[1]
-	if michael.FocusLeft != michael.Focus {
+	investigators := viewOf(t, game).Investigators
+	if mandy := investigators[0]; mandy.FocusLeft != mandy.Focus-1 {
+		t.Errorf("Mandy's focus left = %d, want %d after one shift", mandy.FocusLeft, mandy.Focus-1)
+	}
+	if michael := investigators[1]; michael.FocusLeft != michael.Focus {
 		t.Errorf("Michael's focus left = %d, want his Focus %d", michael.FocusLeft, michael.Focus)
 	}
 }

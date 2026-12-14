@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jdgomez/arkham-project/backend/internal/api"
@@ -127,18 +128,22 @@ func TestPostAnActionThatIsNotAvailableIsRejectedAndTheGameIsUnchanged(t *testin
 
 func TestSimultaneousActionsAreAllApplied(t *testing.T) {
 	const turns = 20
-	const endPhasesPerTurn = 4 // Upkeep ends with Done, the other four phases with End phase
+	const burst = 100 // concurrent End phase posts per turn; only the four phases after Upkeep can succeed
 	server := newServer(t)
 
+	var applied atomic.Int64
 	for range turns {
+		// Upkeep ends with Done for each investigator, so it stays serial.
 		post(server, "/games/demo/actions", `{"type":"Done"}`)
 		post(server, "/games/demo/actions", `{"type":"Done"}`)
 		var wg sync.WaitGroup
-		for range endPhasesPerTurn {
+		for range burst {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				post(server, "/games/demo/actions", `{"type":"End phase"}`)
+				if post(server, "/games/demo/actions", `{"type":"End phase"}`).Code == http.StatusOK {
+					applied.Add(1)
+				}
 			}()
 		}
 		wg.Wait()
@@ -149,6 +154,9 @@ func TestSimultaneousActionsAreAllApplied(t *testing.T) {
 	decoded := decodeView(t, after)
 	if decoded.Turn != 21 || decoded.Phase != "Upkeep" {
 		t.Errorf("game = turn %d, phase %q; want turn 21, phase \"Upkeep\"", decoded.Turn, decoded.Phase)
+	}
+	if want := int64(turns * 4); applied.Load() != want {
+		t.Errorf("applied End phase posts = %d, want %d", applied.Load(), want)
 	}
 }
 
