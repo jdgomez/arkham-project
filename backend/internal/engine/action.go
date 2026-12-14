@@ -31,6 +31,13 @@ const ActionEndMovement ActionType = "End movement"
 // Encounter during Arkham Encounters.
 const ActionEncounter ActionType = "Draw encounter"
 
+// ActionSpendClue spends one clue of the investigator whose check just failed
+// to roll one more die.
+const ActionSpendClue ActionType = "Spend clue"
+
+// ActionStopSpending keeps the dice rolled so far and resolves the check.
+const ActionStopSpending ActionType = "Stop spending clues"
+
 // Slider names a slider pair of an investigator sheet.
 type Slider string
 
@@ -76,6 +83,9 @@ var phaseOrder = []Phase{
 
 // AvailableActions lists what the player can do in the game.
 func AvailableActions(loaded content.Content, game Game) []Action {
+	if game.Pending != nil {
+		return []Action{{Type: ActionSpendClue}, {Type: ActionStopSpending}}
+	}
 	if game.Phase == PhaseUpkeep && game.Active != "" {
 		return upkeepActions(game)
 	}
@@ -107,6 +117,10 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 		return endMovementOf(loaded, game)
 	case ActionEncounter:
 		return drawEncounterOf(loaded, game)
+	case ActionSpendClue:
+		return spendClueOf(loaded, game, SpendClue)
+	case ActionStopSpending:
+		return spendClueOf(loaded, game, StopSpending)
 	case ActionDone:
 		return finishUpkeepOf(game), nil
 	default:
