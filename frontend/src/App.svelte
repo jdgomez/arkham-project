@@ -3,7 +3,7 @@
   import Investigators from './Investigators.svelte';
   import ActionList from './ActionList.svelte';
   import { fetchGame, sendAction } from './api';
-  import { DemoGameID, type Action, type PlayerView } from './generated/engine';
+  import { DemoGameID, type Action, type LastRoll, type PlayerView } from './generated/engine';
 
   let view = $state<PlayerView>();
   let error = $state<Error>();
@@ -19,6 +19,13 @@
 
   function fail(cause: Error) {
     error = cause;
+  }
+
+  function describeRoll(roll: LastRoll): string {
+    const dice = roll.dice.join(', ') || 'none';
+    const noun = roll.successes === 1 ? 'success' : 'successes';
+    const outcome = roll.passed ? 'Passed' : 'Failed';
+    return `Last roll - ${roll.skill}: dice ${dice} - ${roll.successes} ${noun} - ${outcome}`;
   }
 
   function act(action: Action) {
@@ -41,6 +48,9 @@
     investigators={view.investigators}
     firstPlayer={view.firstPlayer}
   />
+  {#if view.lastRoll}
+    <p aria-label="Last roll">{describeRoll(view.lastRoll)}</p>
+  {/if}
   <ul aria-label="Recent events">
     {#each view.events as event, index (index)}
       <li>{event}</li>

@@ -25,4 +25,9 @@ test('the player sees each investigator encounter, its text and the recent event
   await expect(
     page.getByRole('heading', { name: 'Turn 1 - Other World Encounters' }),
   ).toBeVisible();
+
+  // The demo seed makes Michael roll a single 6 on his Speed check.
+  await expect(page.getByLabel('Last roll')).toHaveText(
+    /Last roll - speed: dice 6 - 1 success - Passed/,
+  );
 });

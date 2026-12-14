@@ -102,7 +102,7 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
   - [x] Given a skill plus modifier of 0 or less, then no dice are rolled and the check fails (seam: randomness source, table)
   - [x] Given a check, then the view shows the last roll: die faces, successes, pass or fail (seam: engine)
   - [x] Given the demo seed, when a scripted turn reaches a skill check, then the roll is the same on every run (seam: engine, scenario)
-  - [ ] Given the app, when an encounter asks for a check, then the player sees the dice, the successes and the outcome (seam: E2E)
+  - [x] Given the app, when an encounter asks for a check, then the player sees the dice, the successes and the outcome (seam: E2E)
 
 ### S6: Spending clues on a skill check
 
