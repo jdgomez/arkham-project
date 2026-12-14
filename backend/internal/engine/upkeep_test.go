@@ -188,6 +188,8 @@ func TestEachInvestigatorHasTheirOwnFocus(t *testing.T) {
 func TestTheFirstPlayerPassesOnAtTheEndOfMythos(t *testing.T) {
 	// Done, Done, then End movement twice, then End phase for Arkham, Other World and Mythos.
 	turn := append([]engine.Action{done, done}, restOfTurn()...)
+	// The second turn of the demo seed ends with Mandy's library choice.
+	turnWithChoice := append([]engine.Action{done, done}, restOfTurnWithTheLibraryChoice()...)
 	tests := []struct {
 		name       string
 		turns      int
@@ -200,9 +202,9 @@ func TestTheFirstPlayerPassesOnAtTheEndOfMythos(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			var actions []engine.Action
-			for range test.turns {
-				actions = append(actions, turn...)
+			actions := slices.Clone(turn)
+			if test.turns == 2 {
+				actions = append(actions, turnWithChoice...)
 			}
 			game := play(t, actions...)
 

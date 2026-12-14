@@ -32,6 +32,12 @@ func restOfTurnWith(draws int) []engine.Action {
 	return append(actions, endPhases(2)...)
 }
 
+// restOfTurnWithTheLibraryChoice is restOfTurn on the demo seed's second turn:
+// Mandy's draw is the library card of miskatonic-u-3, a choice she declines.
+func restOfTurnWithTheLibraryChoice() []engine.Action {
+	return []engine.Action{endMovement, endMovement, drawEncounter, drawEncounter, decline, endPhase, endPhase}
+}
+
 // intoMovement plays Upkeep with Mandy shifting Speed once (Speed 2) and
 // Michael leaving his sliders alone (Speed 2), then plays the given Actions.
 func intoMovementWithoutShifting(t *testing.T) engine.Game {
