@@ -27,15 +27,39 @@ const (
 	EffectGain    EffectType = "gain"
 	EffectLose    EffectType = "lose"
 	EffectPending EffectType = "pending"
+	EffectCheck   EffectType = "check"
 )
 
+// Skill names a skill an effect can check.
+type Skill string
+
+// The skills a check can use.
+const (
+	SkillSpeed Skill = "speed"
+	SkillSneak Skill = "sneak"
+	SkillFight Skill = "fight"
+	SkillWill  Skill = "will"
+	SkillLore  Skill = "lore"
+	SkillLuck  Skill = "luck"
+)
+
+// Skills lists every skill, the one list that says which skills exist.
+var Skills = []Skill{SkillSpeed, SkillSneak, SkillFight, SkillWill, SkillLore, SkillLuck}
+
 // Effect is one thing an encounter entry does. Gain and lose change Stat by
-// Amount; pending carries only Text.
+// Amount; pending carries only Text. A check rolls Skill plus Modifier dice,
+// needs Required successes and applies OnSuccess or OnFailure.
 type Effect struct {
 	Type   EffectType `json:"type" yaml:"type"`
 	Stat   Stat       `json:"stat,omitempty" yaml:"stat"`
 	Amount int        `json:"amount,omitempty" yaml:"amount"`
 	Text   string     `json:"text,omitempty" yaml:"text"`
+
+	Skill     Skill    `json:"skill,omitempty" yaml:"skill"`
+	Modifier  int      `json:"modifier,omitempty" yaml:"modifier"`
+	Required  int      `json:"required,omitempty" yaml:"required"`
+	OnSuccess []Effect `json:"onSuccess,omitempty" yaml:"on_success"`
+	OnFailure []Effect `json:"onFailure,omitempty" yaml:"on_failure"`
 }
 
 // EncounterEntry is what a card says for one location of its district.
@@ -153,6 +177,8 @@ func validateEffect(effect Effect) error {
 		if effect.Text == "" {
 			return errors.New("pending effect has no text")
 		}
+	case EffectCheck:
+		return validateCheck(effect)
 	default:
 		return fmt.Errorf("unknown effect type %q", effect.Type)
 	}
@@ -175,12 +201,41 @@ func (c Content) PendingEffects() []PendingEffect {
 	var pending []PendingEffect
 	for _, card := range c.encounters {
 		for _, entry := range card.Entries {
-			for _, effect := range entry.Effects {
-				if effect.Type == EffectPending {
-					pending = append(pending, PendingEffect{Card: card.ID, Location: entry.Location, Text: effect.Text})
-				}
+			for _, text := range pendingTexts(entry.Effects) {
+				pending = append(pending, PendingEffect{Card: card.ID, Location: entry.Location, Text: text})
 			}
 		}
 	}
 	return pending
+}
+
+// pendingTexts is the text of every pending effect, including those inside the
+// branches of a check.
+func pendingTexts(effects []Effect) []string {
+	var texts []string
+	for _, effect := range effects {
+		if effect.Type == EffectPending {
+			texts = append(texts, effect.Text)
+		}
+		texts = append(texts, pendingTexts(effect.OnSuccess)...)
+		texts = append(texts, pendingTexts(effect.OnFailure)...)
+	}
+	return texts
+}
+
+func validateCheck(effect Effect) error {
+	if !slices.Contains(Skills, effect.Skill) {
+		return fmt.Errorf("check of unknown skill %q", effect.Skill)
+	}
+	if effect.Required < 1 {
+		return fmt.Errorf("check of %s needs required successes of at least 1, has %d", effect.Skill, effect.Required)
+	}
+	for _, branch := range [][]Effect{effect.OnSuccess, effect.OnFailure} {
+		for _, inner := range branch {
+			if err := validateEffect(inner); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

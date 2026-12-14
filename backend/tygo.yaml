@@ -5,7 +5,10 @@ packages:
   - path: "github.com/jdgomez/arkham-project/backend/internal/engine"
     output_path: "../frontend/src/generated/engine.ts"
     enum_style: "union"
-    frontmatter: "import type { Area, AncientOne } from './content';"
+    frontmatter: "import type { Area, AncientOne, Skill } from './content';"
     type_mappings:
       "content.Area": "Area"
       "content.AncientOne": "AncientOne"
+      "content.Skill": "Skill"
+    exclude_files:
+      - "dice.go"

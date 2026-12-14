@@ -109,12 +109,12 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Class:** behavior (creates the randomness source seam)
 - **Blocked by:** S4
 - **Acceptance criteria:**
-  - [ ] Given Lore 3 and a check "Lore (-1) [1]", when the dice are 5, 2, then 1 success, the check passes and the success branch applies (seam: randomness source, table)
-  - [ ] Given the same check, when the dice are 4, 2, then 0 successes and the failure branch applies (seam: randomness source, table)
-  - [ ] Given a skill plus modifier of 0 or less, then no dice are rolled and the check fails (seam: randomness source, table)
-  - [ ] Given a check, then the view shows the last roll: die faces, successes, pass or fail (seam: engine)
-  - [ ] Given the demo seed, when a scripted turn reaches a skill check, then the roll is the same on every run (seam: engine, scenario)
-  - [ ] Given the app, when an encounter asks for a check, then the player sees the dice, the successes and the outcome (seam: E2E)
+  - [x] Given Lore 3 and a check "Lore (-1) [1]", when the dice are 5, 2, then 1 success, the check passes and the success branch applies (seam: randomness source, table)
+  - [x] Given the same check, when the dice are 4, 2, then 0 successes and the failure branch applies (seam: randomness source, table)
+  - [x] Given a skill plus modifier of 0 or less, then no dice are rolled and the check fails (seam: randomness source, table)
+  - [x] Given a check, then the view shows the last roll: die faces, successes, pass or fail (seam: engine)
+  - [x] Given the demo seed, when a scripted turn reaches a skill check, then the roll is the same on every run (seam: engine, scenario)
+  - [x] Given the app, when an encounter asks for a check, then the player sees the dice, the successes and the outcome (seam: E2E)
 
 ### S6: Spending clues on a skill check
 

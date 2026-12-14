@@ -78,7 +78,12 @@
         the watery embrace of the ocean. Make a Will (+1) check to avoid being
         lost in time and space.
       effects:
-        - {type: pending, text: *md3-docks}
+        - type: check
+          skill: will
+          modifier: 1
+          required: 1
+          on_failure:
+            - {type: pending, text: *md3-docks}
     - location: the-unnamable
       text: &md3-unnamable >-
         You hear the scurrying and squeaking of a horde of rats running inside
