@@ -66,10 +66,11 @@ func loreCheck(modifier, required int) content.Effect {
 func failedCheckOf(t *testing.T, id string, faces []int) engine.Game {
 	t.Helper()
 	game := demoGame(t)
-	setLoreLuck(&game, id, 2)
+	position := 2
 	if id == "michael-mcglen" {
-		setLoreLuck(&game, id, 3)
+		position = 3
 	}
+	setLoreLuck(&game, id, position)
 	got, err := engine.BeginEffects(loadContent(t), &fixedDice{faces: faces}, game, id, []content.Effect{loreCheck(-1, 1)})
 	if err != nil {
 		t.Fatalf("BeginEffects returned error: %v", err)
