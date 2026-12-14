@@ -186,7 +186,7 @@ func TestEachInvestigatorHasTheirOwnFocus(t *testing.T) {
 // Rulebook: "Turn Sequence" - at the end of Mythos the first player marker
 // passes to the next investigator.
 func TestTheFirstPlayerPassesOnAtTheEndOfMythos(t *testing.T) {
-	// Done, Done, then End phase for Movement, Arkham, Other World and Mythos.
+	// Done, Done, then End movement twice, then End phase for Arkham, Other World and Mythos.
 	turn := append([]engine.Action{done, done}, restOfTurn()...)
 	tests := []struct {
 		name       string

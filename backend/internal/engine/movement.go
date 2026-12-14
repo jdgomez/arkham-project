@@ -1,26 +1,27 @@
 package engine
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/jdgomez/arkham-project/backend/internal/content"
 )
 
 // movesLeft is how many movement points the investigator has left: their
-// current Speed minus the points spent. An investigator the content does not
-// know has none.
+// current Speed minus the points spent. It fails if the content does not know
+// the investigator or their sliders are outside the sheet.
 //
 // Rulebook: "Movement Phase" - an investigator may move up to their Speed.
-func movesLeft(loaded content.Content, state InvestigatorState) int {
+func movesLeft(loaded content.Content, state InvestigatorState) (int, error) {
 	sheet, ok := loaded.Investigator(state.ID)
 	if !ok {
-		return 0
+		return 0, fmt.Errorf("investigator %q does not exist", state.ID)
 	}
 	skills, err := skillsAt(sheet.Sliders, state.Sliders)
 	if err != nil {
-		return 0
+		return 0, fmt.Errorf("investigator %q: %w", state.ID, err)
 	}
-	return max(skills.Speed-state.MovesSpent, 0)
+	return max(skills.Speed-state.MovesSpent, 0), nil
 }
 
 // movementActions lists what the active investigator can do in Movement: move
@@ -31,7 +32,9 @@ func movesLeft(loaded content.Content, state InvestigatorState) int {
 func movementActions(loaded content.Content, game Game) []Action {
 	var actions []Action
 	active, ok := stateOf(game, game.Active)
-	if ok && movesLeft(loaded, active) > 0 {
+	// ViewOf rejects content errors before the actions are listed, so here an
+	// error only means the investigator has no moves to offer.
+	if left, err := movesLeft(loaded, active); ok && err == nil && left > 0 {
 		for _, area := range loaded.Areas() {
 			if area.ID == active.Location {
 				for _, connection := range area.Connections {

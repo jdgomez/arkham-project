@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -22,6 +23,11 @@ func restOfTurn() []engine.Action {
 
 // intoMovement plays Upkeep with Mandy shifting Speed once (Speed 2) and
 // Michael leaving his sliders alone (Speed 2), then plays the given Actions.
+func intoMovementWithoutShifting(t *testing.T) engine.Game {
+	t.Helper()
+	return play(t, done, done)
+}
+
 func intoMovement(t *testing.T, actions ...engine.Action) engine.Game {
 	t.Helper()
 	upkeep := []engine.Action{shift(engine.SliderSpeedSneak, engine.DirectionRight), done, done}
@@ -63,6 +69,24 @@ func TestMovementActions(t *testing.T) {
 	}
 }
 
+// Mandy has Speed 1 at her first slider position: exactly one move, then only
+// End movement.
+func TestMovementActionsAtSpeedOne(t *testing.T) {
+	game := intoMovementWithoutShifting(t)
+	want := []engine.Action{move("miskatonic-u-streets"), endMovement}
+	if got := engine.AvailableActions(loadContent(t), game); !slices.Equal(got, want) {
+		t.Fatalf("available actions = %+v, want %+v", got, want)
+	}
+	after, err := engine.Apply(loadContent(t), game, move("miskatonic-u-streets"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = []engine.Action{endMovement}
+	if got := engine.AvailableActions(loadContent(t), after); !slices.Equal(got, want) {
+		t.Errorf("available actions after one move = %+v, want %+v", got, want)
+	}
+}
+
 func TestMovingAlongConnectionsSpendsOnePointEach(t *testing.T) {
 	game := intoMovement(t, move("miskatonic-u-streets"), move("merchant-district-streets"))
 
@@ -90,8 +114,8 @@ func TestMovingToAnAreaThatIsNotConnectedIsRejected(t *testing.T) {
 
 			got, err := engine.Apply(loadContent(t), start, move(test.to))
 
-			if err == nil {
-				t.Error("Apply returned no error, want the Action rejected")
+			if !errors.Is(err, engine.ErrActionNotAvailable) {
+				t.Errorf("error = %v, want ErrActionNotAvailable", err)
 			}
 			if !reflect.DeepEqual(got, start) {
 				t.Errorf("game changed to %+v, want it unchanged %+v", got, start)
@@ -105,8 +129,8 @@ func TestMovesAreOnlyAvailableInMovement(t *testing.T) {
 
 	_, err := engine.Apply(loadContent(t), start, move("miskatonic-u-streets"))
 
-	if err == nil {
-		t.Error("Apply returned no error, want a move rejected in Upkeep")
+	if !errors.Is(err, engine.ErrActionNotAvailable) {
+		t.Errorf("error = %v, want ErrActionNotAvailable for a move in Upkeep", err)
 	}
 }
 
@@ -163,7 +187,7 @@ func TestUnusedMovementPointsAreLostAndRestoredNextTurn(t *testing.T) {
 		t.Fatalf("phase %q, active %q; want Movement with Michael", game.Phase, game.Active)
 	}
 	for _, state := range viewOf(t, game).Investigators {
-		if state.ID == game.Active && state.MovesLeft != state.Skills.Speed {
+		if state.MovesLeft != state.Skills.Speed {
 			t.Errorf("%s points left = %d, want Speed %d", state.Name, state.MovesLeft, state.Skills.Speed)
 		}
 	}

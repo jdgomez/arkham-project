@@ -82,6 +82,10 @@ func investigatorsOf(loaded content.Content, game Game) ([]InvestigatorView, err
 		if err != nil {
 			return nil, fmt.Errorf("composing view: investigator %q: %w", state.ID, err)
 		}
+		movesLeft, err := movesLeftInMovement(loaded, game, state)
+		if err != nil {
+			return nil, fmt.Errorf("composing view: %w", err)
+		}
 		investigators = append(investigators, InvestigatorView{
 			ID: state.ID, Name: investigator.Name, Location: state.Location,
 			Sanity: state.Sanity, MaxSanity: investigator.Sanity,
@@ -90,7 +94,7 @@ func investigatorsOf(loaded content.Content, game Game) ([]InvestigatorView, err
 			Skills: skills,
 			Money:  state.Money, Clues: state.Clues,
 			FocusLeft: state.Focus - state.FocusSpent,
-			MovesLeft: movesLeftInMovement(loaded, game, state),
+			MovesLeft: movesLeft,
 		})
 	}
 	return investigators, nil
@@ -117,9 +121,9 @@ func skillsAt(sheet content.Sliders, at SliderSettings) (Skills, error) {
 
 // movesLeftInMovement is the movement points the investigator has left; it is
 // 0 outside Movement, when no points can be spent.
-func movesLeftInMovement(loaded content.Content, game Game, state InvestigatorState) int {
+func movesLeftInMovement(loaded content.Content, game Game, state InvestigatorState) (int, error) {
 	if game.Phase != PhaseMovement {
-		return 0
+		return 0, nil
 	}
 	return movesLeft(loaded, state)
 }
