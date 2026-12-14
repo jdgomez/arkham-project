@@ -74,11 +74,17 @@ func decodeView(t *testing.T, response *httptest.ResponseRecorder) view {
 	return decoded
 }
 
-func TestGetDemoGameListsEndPhaseAsTheOnlyAvailableAction(t *testing.T) {
+func TestGetDemoGameListsTheUpkeepActionsOfTheActiveInvestigator(t *testing.T) {
 	decoded := decodeView(t, get(t, "/games/demo"))
 
-	if len(decoded.AvailableActions) != 1 || decoded.AvailableActions[0].Type != "End phase" {
-		t.Errorf("available actions = %+v, want only \"End phase\"", decoded.AvailableActions)
+	last := decoded.AvailableActions[len(decoded.AvailableActions)-1]
+	if last.Type != "Done" {
+		t.Errorf("available actions = %+v, want them to end with \"Done\"", decoded.AvailableActions)
+	}
+	for _, action := range decoded.AvailableActions {
+		if action.Type == "End phase" {
+			t.Errorf("available actions = %+v, want no \"End phase\" in Upkeep", decoded.AvailableActions)
+		}
 	}
 }
 
@@ -88,8 +94,11 @@ func post(handler http.Handler, path, body string) *httptest.ResponseRecorder {
 	return response
 }
 
-func TestPostEndPhaseReturnsTheNewState(t *testing.T) {
-	response := post(newServer(t), "/games/demo/actions", `{"type":"End phase"}`)
+func TestPostDoneReturnsTheNewState(t *testing.T) {
+	server := newServer(t)
+	post(server, "/games/demo/actions", `{"type":"Done"}`)
+
+	response := post(server, "/games/demo/actions", `{"type":"Done"}`)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
@@ -117,8 +126,19 @@ func TestPostAnActionThatIsNotAvailableIsRejectedAndTheGameIsUnchanged(t *testin
 }
 
 func TestSimultaneousActionsAreAllApplied(t *testing.T) {
-	const clicks = 100 // 20 whole turns of 5 phases
-	server := newServer(t)
+	const clicks = 100
+	loaded, err := contentyaml.Load(os.DirFS("../../../content"))
+	if err != nil {
+		t.Fatalf("loading content: %v", err)
+	}
+	store := games.NewMemory()
+	game, err := engine.DemoGame(loaded)
+	if err != nil {
+		t.Fatalf("setting up the demo game: %v", err)
+	}
+	game.Phase = engine.PhaseMovement
+	store.Put("demo", game)
+	server := api.NewHandler(store, loaded)
 
 	var wg sync.WaitGroup
 	for range clicks {
@@ -133,8 +153,8 @@ func TestSimultaneousActionsAreAllApplied(t *testing.T) {
 	after := httptest.NewRecorder()
 	server.ServeHTTP(after, httptest.NewRequest(http.MethodGet, "/games/demo", nil))
 	decoded := decodeView(t, after)
-	if decoded.Turn != 21 || decoded.Phase != "Upkeep" {
-		t.Errorf("game = turn %d, phase %q; want turn 21, phase \"Upkeep\"", decoded.Turn, decoded.Phase)
+	if decoded.Turn != 2 || decoded.Phase != "Upkeep" {
+		t.Errorf("game = turn %d, phase %q; want turn 2, phase \"Upkeep\"", decoded.Turn, decoded.Phase)
 	}
 }
 
@@ -171,7 +191,7 @@ func TestPostThatCannotComposeTheViewFailsAndTheGameIsUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loading content: %v", err)
 	}
-	broken := engine.Game{Turn: 1, Phase: engine.PhaseUpkeep, AncientOne: "not-in-content"}
+	broken := engine.Game{Turn: 1, Phase: engine.PhaseMovement, AncientOne: "not-in-content"}
 	store := games.NewMemory()
 	store.Put("broken", broken)
 

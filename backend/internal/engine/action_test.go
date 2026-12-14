@@ -17,11 +17,6 @@ func TestEndPhaseMovesToTheNextPhase(t *testing.T) {
 		want  engine.Game
 	}{
 		{
-			name:  "Upkeep goes to Movement",
-			start: engine.Game{Turn: 1, Phase: "Upkeep"},
-			want:  engine.Game{Turn: 1, Phase: "Movement"},
-		},
-		{
 			name:  "Movement goes to Arkham Encounters",
 			start: engine.Game{Turn: 1, Phase: "Movement"},
 			want:  engine.Game{Turn: 1, Phase: "Arkham Encounters"},
@@ -100,7 +95,7 @@ func TestAvailableActions(t *testing.T) {
 		game engine.Game
 		want []engine.Action
 	}{
-		{"the demo game", demoGame(t), []engine.Action{{Type: "End phase"}}},
+		{"Movement of the demo game", engine.Game{Turn: 1, Phase: "Movement"}, []engine.Action{{Type: "End phase"}}},
 		{"Mythos of a later turn", engine.Game{Turn: 7, Phase: "Mythos"}, []engine.Action{{Type: "End phase"}}},
 	}
 	for _, test := range tests {
@@ -111,5 +106,93 @@ func TestAvailableActions(t *testing.T) {
 				t.Errorf("available actions = %+v, want %+v", got, test.want)
 			}
 		})
+	}
+}
+
+func upkeepGame(t *testing.T) engine.Game {
+	t.Helper()
+	game := demoGame(t)
+	if game.Phase != "Upkeep" || game.Active != "mandy-thompson" {
+		t.Fatalf("demo game = %q, active %q; want Upkeep with Mandy active", game.Phase, game.Active)
+	}
+	return game
+}
+
+func moveSlider(slider engine.Slider, direction engine.Direction) engine.Action {
+	return engine.Action{Type: "Move slider", Slider: slider, Direction: direction}
+}
+
+// Rulebook: "Upkeep" - the player may spend Focus to move sliders.
+func TestUpkeepSliderStepsCostFocus(t *testing.T) {
+	game := upkeepGame(t)
+	first := moveSlider(engine.SliderSpeedSneak, engine.Right)
+
+	game, err := engine.Apply(game, first)
+	if err != nil {
+		t.Fatalf("first step: %v", err)
+	}
+	mandy := game.Investigators[0]
+	if mandy.Sliders.SpeedSneak != 1 || game.FocusSpent != 1 {
+		t.Errorf("after one step: slider %d, spent %d; want 1, 1", mandy.Sliders.SpeedSneak, game.FocusSpent)
+	}
+	if !slices.Contains(engine.AvailableActions(game), first) {
+		t.Errorf("with 1 Focus left, slider Actions should remain: %+v", engine.AvailableActions(game))
+	}
+
+	game, err = engine.Apply(game, moveSlider(engine.SliderLoreLuck, engine.Right))
+	if err != nil {
+		t.Fatalf("second step: %v", err)
+	}
+	want := []engine.Action{{Type: "Done"}}
+	if got := engine.AvailableActions(game); !slices.Equal(got, want) {
+		t.Errorf("with no Focus left, actions = %+v, want %+v", got, want)
+	}
+}
+
+func TestUpkeepSlidersStopAtTheirEnds(t *testing.T) {
+	tests := []struct {
+		name     string
+		position int
+		missing  engine.Direction
+		present  engine.Direction
+	}{
+		{"first position", 0, engine.Left, engine.Right},
+		{"middle position", 1, "", engine.Left},
+		{"last position", 3, engine.Right, engine.Left},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := upkeepGame(t)
+			game.Investigators[0].Sliders.FightWill = test.position
+
+			actions := engine.AvailableActions(game)
+
+			if test.missing != "" && slices.Contains(actions, moveSlider(engine.SliderFightWill, test.missing)) {
+				t.Errorf("moving %s should not be available at position %d", test.missing, test.position)
+			}
+			if !slices.Contains(actions, moveSlider(engine.SliderFightWill, test.present)) {
+				t.Errorf("moving %s should be available at position %d", test.present, test.position)
+			}
+		})
+	}
+}
+
+func TestUpkeepDoneHandsOverThenMovesOn(t *testing.T) {
+	game := upkeepGame(t)
+
+	game, err := engine.Apply(game, engine.Action{Type: "Done"})
+	if err != nil {
+		t.Fatalf("Mandy Done: %v", err)
+	}
+	if game.Phase != "Upkeep" || game.Active != "michael-mcglen" || game.FocusSpent != 0 {
+		t.Errorf("after Mandy: %q, active %q, spent %d; want Upkeep, Michael, 0", game.Phase, game.Active, game.FocusSpent)
+	}
+
+	game, err = engine.Apply(game, engine.Action{Type: "Done"})
+	if err != nil {
+		t.Fatalf("Michael Done: %v", err)
+	}
+	if game.Phase != "Movement" || game.Active != "mandy-thompson" {
+		t.Errorf("after Michael: %q, active %q; want Movement, Mandy", game.Phase, game.Active)
 	}
 }

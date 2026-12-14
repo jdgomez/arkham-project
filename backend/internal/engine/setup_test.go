@@ -34,8 +34,8 @@ func TestDemoGameSetsUpBothInvestigators(t *testing.T) {
 	game := demoGame(t)
 
 	want := []engine.InvestigatorState{
-		{ID: "mandy-thompson", Location: "library", Sanity: 5, Stamina: 5, Money: 6, Clues: 4},
-		{ID: "michael-mcglen", Location: "river-docks", Sanity: 3, Stamina: 7, Money: 8, Clues: 0},
+		{ID: "mandy-thompson", Location: "library", Sanity: 5, Stamina: 5, Money: 6, Clues: 4, Focus: 2},
+		{ID: "michael-mcglen", Location: "river-docks", Sanity: 3, Stamina: 7, Money: 8, Clues: 0, Focus: 1},
 	}
 	if !reflect.DeepEqual(game.Investigators, want) {
 		t.Errorf("investigators = %+v, want %+v", game.Investigators, want)

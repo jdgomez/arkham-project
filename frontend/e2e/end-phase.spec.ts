@@ -3,7 +3,12 @@ import { test, expect } from './fixtures';
 test('the player ends phases until the next turn starts', async ({ page }) => {
   await page.goto('/');
 
-  const phases = ['Movement', 'Arkham Encounters', 'Other World Encounters', 'Mythos'];
+  // Upkeep is closed by each investigator in turn; the other phases still end with "End phase".
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('heading', { name: 'Turn 1 - Movement' })).toBeVisible();
+
+  const phases = ['Arkham Encounters', 'Other World Encounters', 'Mythos'];
   const headings = [...phases.map((phase) => `Turn 1 - ${phase}`), 'Turn 2 - Upkeep'];
   for (const heading of headings) {
     await page.getByRole('button', { name: 'End phase' }).click();

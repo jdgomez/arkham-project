@@ -27,6 +27,11 @@ type Game struct {
 	AncientOne    string              `json:"ancientOne"`
 	// FirstPlayer is the id of the investigator who acts first in each phase.
 	FirstPlayer string `json:"firstPlayer"`
+	// Active is the id of the investigator who decides now, in the phases
+	// resolved investigator by investigator.
+	Active string `json:"active"`
+	// FocusSpent is the Focus the active investigator has spent this Upkeep.
+	FocusSpent int `json:"focusSpent"`
 }
 
 // InvestigatorState is what changes about an investigator during play. The
@@ -38,6 +43,8 @@ type InvestigatorState struct {
 	Stamina  int    `json:"stamina"`
 	Money    int    `json:"money"`
 	Clues    int    `json:"clues"`
+	// Focus is the sheet's Focus: how many slider steps fit in one Upkeep.
+	Focus int `json:"focus"`
 	// Sliders are the current positions of the sheet's slider pairs.
 	Sliders SliderPositions `json:"sliders"`
 }
@@ -49,4 +56,26 @@ type SliderPositions struct {
 	SpeedSneak int `json:"speedSneak"`
 	FightWill  int `json:"fightWill"`
 	LoreLuck   int `json:"loreLuck"`
+}
+
+// lastSliderPosition is the last of the 4 positions of a slider pair.
+const lastSliderPosition = 3
+
+func (g Game) investigator(id string) (InvestigatorState, bool) {
+	for _, state := range g.Investigators {
+		if state.ID == id {
+			return state, true
+		}
+	}
+	return InvestigatorState{}, false
+}
+
+func (s *SliderPositions) position(slider Slider) *int {
+	switch slider {
+	case SliderFightWill:
+		return &s.FightWill
+	case SliderLoreLuck:
+		return &s.LoreLuck
+	}
+	return &s.SpeedSneak
 }

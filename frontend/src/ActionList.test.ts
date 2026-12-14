@@ -33,3 +33,12 @@ test('while disabled, the Actions cannot be clicked', async () => {
   expect(button.hasAttribute('disabled')).toBe(true);
   expect(onaction).not.toHaveBeenCalled();
 });
+
+test('a slider Action is labeled with the pair and the direction', () => {
+  render(ActionList, {
+    actions: [{ type: 'Move slider', slider: 'fightWill', direction: 'right' }],
+    onaction: vi.fn(),
+  });
+
+  expect(screen.getByRole('button', { name: 'Move Fight/Will right' })).toBeTruthy();
+});

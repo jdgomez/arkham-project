@@ -17,7 +17,44 @@ export const ActionEndPhase: ActionType = "End phase";
  */
 export interface Action {
   type: ActionType;
+  /**
+   * Slider and Direction say which slider pair a "Move slider" Action shifts
+   * and which way.
+   */
+  slider?: Slider;
+  direction?: Direction;
 }
+/**
+ * Slider names a slider pair of an investigator sheet.
+ */
+export const SliderSpeedSneak = "speedSneak";
+export const SliderFightWill = "fightWill";
+export const SliderLoreLuck = "loreLuck";
+/**
+ * The slider pairs of a sheet.
+ */
+export type Slider = typeof SliderSpeedSneak | typeof SliderFightWill | typeof SliderLoreLuck;
+/**
+ * Direction is the way a slider pair moves: Left towards its first position,
+ * Right towards its last.
+ */
+export type Direction = string;
+/**
+ * The two ways a slider pair moves.
+ */
+export const Left: Direction = "left";
+/**
+ * The two ways a slider pair moves.
+ */
+export const Right: Direction = "right";
+/**
+ * ActionMoveSlider shifts one slider pair one step during Upkeep.
+ */
+export const ActionMoveSlider: ActionType = "Move slider";
+/**
+ * ActionDone closes the active investigator's part of a phase.
+ */
+export const ActionDone: ActionType = "Done";
 
 //////////
 // source: setup.go
@@ -62,6 +99,15 @@ export interface Game {
    * FirstPlayer is the id of the investigator who acts first in each phase.
    */
   firstPlayer: string;
+  /**
+   * Active is the id of the investigator who decides now, in the phases
+   * resolved investigator by investigator.
+   */
+  active: string;
+  /**
+   * FocusSpent is the Focus the active investigator has spent this Upkeep.
+   */
+  focusSpent: number /* int */;
 }
 /**
  * InvestigatorState is what changes about an investigator during play. The
@@ -74,6 +120,10 @@ export interface InvestigatorState {
   stamina: number /* int */;
   money: number /* int */;
   clues: number /* int */;
+  /**
+   * Focus is the sheet's Focus: how many slider steps fit in one Upkeep.
+   */
+  focus: number /* int */;
   /**
    * Sliders are the current positions of the sheet's slider pairs.
    */
