@@ -41,6 +41,11 @@
     investigators={view.investigators}
     firstPlayer={view.firstPlayer}
   />
+  <ul aria-label="Recent events">
+    {#each view.events as event, index (index)}
+      <li>{event}</li>
+    {/each}
+  </ul>
   <ActionList
     actions={view.availableActions}
     board={view.board}
