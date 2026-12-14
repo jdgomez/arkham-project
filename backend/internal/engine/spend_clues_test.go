@@ -192,28 +192,31 @@ func TestClueActionsAreRejectedWhenNothingIsPending(t *testing.T) {
 	}
 }
 
-// Through Apply the extra die comes from the seed: the demo seed's first die
-// is a 5, so it joins the 3 and 2 already rolled and the check passes.
-func TestApplyingSpendClueAddsTheSeededDieToThePendingCheck(t *testing.T) {
-	game := play(t, done, done, endMovement, endMovement)
-	setLoreLuck(&game, "mandy-thompson", 2)
-	game = rolled(t, game, 3, 2)
+// Rulebook: "Skill Checks" - each clue spent rolls one more die. On a known
+// pending check (dice 3 and 2 failed, 4 clues) the extra die is a 5: it joins
+// the dice rolled, the check passes and its success branch applies.
+func TestSpendingAClueAddsTheRolledDieToThePendingCheck(t *testing.T) {
+	game := rolled(t, mandyWithClues(t, 4), 3, 2)
 	if game.Pending == nil {
 		t.Fatalf("pending = nil after a failed roll with 4 clues, want a pending check")
 	}
+	before := stateOfInvestigator(t, game, "mandy-thompson")
 
-	got, err := engine.Apply(loadContent(t), game, spendClue)
+	got, err := engine.SpendClue(loadContent(t), &fixedDice{faces: []int{5}}, game)
 
 	if err != nil {
-		t.Fatalf("Apply(spend clue) returned error: %v", err)
+		t.Fatalf("SpendClue returned error: %v", err)
 	}
 	mandy := stateOfInvestigator(t, got, "mandy-thompson")
-	gotValues := [5]int{mandy.Clues, mandy.Money, mandy.Sanity, got.Rolls, btoi(got.Pending != nil)}
-	if wantValues := [5]int{3, 9, 5, 1, 0}; gotValues != wantValues {
-		t.Errorf("clues, money, sanity, rolls, pending = %v, want %v", gotValues, wantValues)
+	gotValues := [5]int{mandy.Clues, mandy.Money - before.Money, mandy.Sanity - before.Sanity, got.Rolls - game.Rolls, btoi(got.Pending != nil)}
+	if wantValues := [5]int{3, 3, 0, 0, 0}; gotValues != wantValues {
+		t.Errorf("clues, money gained, sanity change, rolls added, pending = %v, want %v", gotValues, wantValues)
 	}
 	if !slices.Equal(got.LastCheck.Dice, []int{3, 2, 5}) {
 		t.Errorf("dice = %v, want [3 2 5]", got.LastCheck.Dice)
+	}
+	if got.LastCheck.Successes != 1 || !got.LastCheck.Passed {
+		t.Errorf("successes, passed = %d, %v, want 1, true", got.LastCheck.Successes, got.LastCheck.Passed)
 	}
 }
 
