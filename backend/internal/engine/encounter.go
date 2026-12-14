@@ -167,10 +167,14 @@ func applyBranch(loaded content.Content, dice Dice, game Game, id string, check 
 	return applyEffects(loaded, dice, game, id, branch, false)
 }
 
-// waitsForAbility says whether the check just rolled failed with dice that an
-// ability that nobody has spent yet can re-roll.
+// waitsForAbility says whether the check just rolled failed with at least one
+// die that did not succeed, which an ability that nobody has spent yet can
+// re-roll.
 func waitsForAbility(loaded content.Content, game Game) bool {
-	if game.LastCheck == nil || game.LastCheck.Passed || len(game.LastCheck.Dice) == 0 {
+	if game.LastCheck == nil || game.LastCheck.Passed {
+		return false
+	}
+	if !slices.ContainsFunc(game.LastCheck.Dice, func(face int) bool { return face < successFace }) {
 		return false
 	}
 	_, ok := rerollerIndex(loaded, game)

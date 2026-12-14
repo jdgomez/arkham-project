@@ -290,3 +290,27 @@ func TestOnTheDemoSeedMandyRerollsMichaelsFailedCheck(t *testing.T) {
 		t.Errorf("actions = %v, want %v", actionsOf(t, got), want)
 	}
 }
+
+// A check can fail with every die succeeding (more successes needed than dice),
+// and then there is no failed die to re-roll: the ability is not offered and
+// cannot be applied, so its use for the turn is not wasted.
+func TestTheAbilityIsNotOfferedWhenEveryDieSucceeded(t *testing.T) {
+	game := demoGame(t)
+	setLoreLuck(&game, "mandy-thompson", 2)
+
+	got, err := engine.BeginEffects(loadContent(t), &fixedDice{faces: []int{6}}, game, "mandy-thompson", []content.Effect{loreCheck(-2, 2)})
+	if err != nil {
+		t.Fatalf("BeginEffects returned error: %v", err)
+	}
+	_, useErr := engine.Apply(loadContent(t), got, useAbility)
+
+	if got.LastCheck == nil || got.LastCheck.Passed || !slices.Equal(got.LastCheck.Dice, []int{6}) {
+		t.Fatalf("precondition: last check = %+v, want a failed check with the die 6", got.LastCheck)
+	}
+	if got.Pending != nil {
+		t.Errorf("pending = %+v, want none: no die failed", got.Pending)
+	}
+	if !errors.Is(useErr, engine.ErrActionNotAvailable) {
+		t.Errorf("use ability error = %v, want ErrActionNotAvailable", useErr)
+	}
+}
