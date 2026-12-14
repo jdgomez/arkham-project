@@ -3,6 +3,7 @@
   import Investigators from './Investigators.svelte';
   import ActionList from './ActionList.svelte';
   import LastCheck from './LastCheck.svelte';
+  import ChoicePrompt from './ChoicePrompt.svelte';
   import { fetchGame, sendAction } from './api';
   import { DemoGameID, type Action, type PlayerView } from './generated/engine';
 
@@ -63,6 +64,14 @@
       check={rolled}
       investigatorName={view.investigators.find((i) => i.id === rolled.investigator)?.name ??
         rolled.investigator}
+    />
+  {/if}
+  {#if view.choice}
+    {@const decision = view.choice}
+    <ChoicePrompt
+      choice={decision}
+      investigatorName={view.investigators.find((i) => i.id === decision.investigator)?.name ??
+        decision.investigator}
     />
   {/if}
   <ActionList
