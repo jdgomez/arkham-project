@@ -27,6 +27,18 @@
 - **MVP adaptation - unconscious and insane:** at 0 Stamina (or Sanity) the investigator loses half their clues (rounded down), the stat is set to 1, and they **stay where they are** (St. Mary's Hospital and Arkham Asylum are not on the MVP map), with an event "knocked unconscious" / "driven insane". Revert when those locations exist. Reaching 0 in both (devoured) is out.
 - **Randomness:** see D14 and D17. The state holds the seed and the position in the random sequence; rule tests inject fixed dice through the randomness source seam.
 
+Settled after the review of S1-S4 (owner accepted):
+
+- **Sliders:** pairs are stored as `[first, second]` per position; slider state in the game is an index per pair; skills are derived from content in the view.
+- **First player:** the first investigator in content order, stored as `Game.FirstPlayer`, until a later die roll decides it. It passes to the next investigator in content order, wrapping around, at the end of Mythos.
+- **Look and feel:** investigators are rendered under h3 headings; the look will change later.
+- **Upkeep:** a "Shift slider" Action (`slider` + `direction`) and a separate "Done" Action. Focus is copied into `InvestigatorState` at `NewGame`; `FocusSpent` is reset each Upkeep. `Game.Active` is set at the start of Upkeep and cleared at Movement. Upkeep and Movement fall back to "End phase" only when there is no active investigator.
+- **UI lines:** "Active investigator", "Focus left: N", "Movement points left: N".
+- **Movement:** `MovesSpent` is stored; points left = Speed - `MovesSpent`, reset when Movement starts. The Move Action has a `to` field; `movesLeft` is 0 outside Movement.
+- **Districts** are a field of `locations.yaml`.
+- **Encounter effects:** `gain` / `lose` with a stat and an amount, or `pending` with text; a mixed entry is split into real and pending parts. Losses floor at 0; money and clues have no cap.
+- **Drawing:** each investigator draws with an explicit "Draw encounter" Action, in player order.
+
 ## Seams
 
 The seams of milestone A (see `milestone-a.md`) with their reference styles, plus:
@@ -146,6 +158,19 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
   - [ ] Given 5 clues and Stamina 2, when losing 3 Stamina, then Stamina 1, 3 clues, same area, and the event "<name>: knocked unconscious" (seam: engine, table)
   - [ ] Given 3 clues and Sanity 1, when losing 1 Sanity, then Sanity 1, 2 clues, same area, and the event "<name>: driven insane" (seam: engine, table)
   - [ ] Given the app, when an investigator is knocked unconscious, then the player sees the event and the new values (seam: E2E)
+
+### S10: Milestone B tech debt
+
+- **Story:** the leftovers of the S1-S4 reviews are cleaned up, so later slices build on simpler code -> nothing visible changes for the player.
+- **Class:** refactor and hardening (behavior preserved except the content validation and event fixes below)
+- **Blocked by:** S9
+- **Acceptance criteria:**
+  - [ ] Given `upkeep.go`, then the id lookups are not duplicated; all tests stay green (seam: engine, refactor)
+  - [ ] Given a district with locations but no encounter deck, then content validation fails naming the district (seam: content loading)
+  - [ ] Given an effect that changes nothing because the stat is at its maximum, then no "gain" event is reported; effect events report the real change (seam: engine, table)
+  - [ ] Given the seed-dependent events test, then it fixes its card instead of relying on what the seed draws (seam: engine)
+  - [ ] Given `stateOf` fails, then the error is returned, not ignored (seam: engine)
+  - [ ] Given `drawEncounterOf`, then it is split into smaller functions; all tests stay green (seam: engine, refactor)
 
 ## Out of this milestone
 
