@@ -1,3 +1,45 @@
+# Transcribed from the owner's Spanish-edition sheets, translated with the
+# English AH2e terms. Starting possessions that are cards are out of milestone B.
+# Michael's sheet starts at Ma's Boarding House, which is not on the MVP map:
+# he starts at River Docks instead.
 - id: mandy-thompson
   name: Mandy Thompson
   starting_location: library
+  sanity: 5
+  stamina: 5
+  focus: 2
+  money: 6
+  clues: 4
+  sliders:
+    speed: [1, 2, 3, 4]
+    sneak: [5, 4, 3, 2]
+    fight: [0, 1, 2, 3]
+    will: [5, 4, 3, 2]
+    lore: [1, 2, 3, 4]
+    luck: [3, 2, 1, 0]
+  ability:
+    name: Investigation
+    text: >-
+      Any Phase: once per turn, Mandy may use this ability after an
+      investigator (including herself) has made a skill check. The chosen
+      investigator may re-roll all dice of that check that did not succeed.
+- id: michael-mcglen
+  name: Michael McGlen
+  starting_location: river-docks
+  sanity: 3
+  stamina: 7
+  focus: 1
+  money: 8
+  clues: 0
+  sliders:
+    speed: [2, 3, 4, 5]
+    sneak: [4, 3, 2, 1]
+    fight: [3, 4, 5, 6]
+    will: [4, 3, 2, 1]
+    lore: [0, 1, 2, 3]
+    luck: [3, 2, 1, 0]
+  ability:
+    name: Tough
+    text: >-
+      Any Phase: Michael reduces all Stamina losses he suffers by 1 (to a
+      minimum of 0).

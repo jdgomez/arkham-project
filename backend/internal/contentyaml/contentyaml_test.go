@@ -2,6 +2,7 @@ package contentyaml_test
 
 import (
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -234,5 +235,56 @@ func TestLoadReportsTheSyntaxErrorOfAnExtraDocument(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "more than one document") {
 		t.Errorf("error = %q, want the real syntax error, not %q", err, "more than one document")
+	}
+}
+
+func TestTheInvestigatorsHaveTheValuesOfTheirSheets(t *testing.T) {
+	loaded := loadAll(t)
+
+	tests := []struct {
+		want                content.Investigator
+		abilityTextContains string
+	}{
+		{
+			content.Investigator{
+				ID: "mandy-thompson", Name: "Mandy Thompson", StartingLocation: "library",
+				Sanity: 5, Stamina: 5, Focus: 2, Money: 6, Clues: 4,
+				Sliders: content.Sliders{
+					Speed: []int{1, 2, 3, 4}, Sneak: []int{5, 4, 3, 2},
+					Fight: []int{0, 1, 2, 3}, Will: []int{5, 4, 3, 2},
+					Lore: []int{1, 2, 3, 4}, Luck: []int{3, 2, 1, 0},
+				},
+				Ability: content.Ability{Name: "Investigation"},
+			},
+			"re-roll all dice",
+		},
+		{
+			content.Investigator{
+				ID: "michael-mcglen", Name: "Michael McGlen", StartingLocation: "river-docks",
+				Sanity: 3, Stamina: 7, Focus: 1, Money: 8, Clues: 0,
+				Sliders: content.Sliders{
+					Speed: []int{2, 3, 4, 5}, Sneak: []int{4, 3, 2, 1},
+					Fight: []int{3, 4, 5, 6}, Will: []int{4, 3, 2, 1},
+					Lore: []int{0, 1, 2, 3}, Luck: []int{3, 2, 1, 0},
+				},
+				Ability: content.Ability{Name: "Tough"},
+			},
+			"reduces all Stamina losses",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.want.ID, func(t *testing.T) {
+			got, ok := loaded.Investigator(test.want.ID)
+			if !ok {
+				t.Fatalf("no investigator %q", test.want.ID)
+			}
+			if !strings.Contains(got.Ability.Text, test.abilityTextContains) {
+				t.Errorf("ability text = %q, want it to contain %q", got.Ability.Text, test.abilityTextContains)
+			}
+			got.Ability.Text = ""
+			if !reflect.DeepEqual(got, test.want) {
+				t.Errorf("investigator = %+v, want %+v", got, test.want)
+			}
+		})
 	}
 }

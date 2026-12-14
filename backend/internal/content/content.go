@@ -17,9 +17,34 @@ type Area struct {
 
 // Investigator is a playable character.
 type Investigator struct {
-	ID               string `yaml:"id"`
-	Name             string `yaml:"name"`
-	StartingLocation string `yaml:"starting_location"`
+	ID               string  `yaml:"id"`
+	Name             string  `yaml:"name"`
+	StartingLocation string  `yaml:"starting_location"`
+	Sanity           int     `yaml:"sanity"`
+	Stamina          int     `yaml:"stamina"`
+	Focus            int     `yaml:"focus"`
+	Money            int     `yaml:"money"`
+	Clues            int     `yaml:"clues"`
+	Sliders          Sliders `yaml:"sliders"`
+	Ability          Ability `yaml:"ability"`
+}
+
+// Sliders holds the four positions, from first to last, of each skill. The
+// three pairs of the sheet move together: Speed/Sneak, Fight/Will, Lore/Luck.
+type Sliders struct {
+	Speed []int `yaml:"speed"`
+	Sneak []int `yaml:"sneak"`
+	Fight []int `yaml:"fight"`
+	Will  []int `yaml:"will"`
+	Lore  []int `yaml:"lore"`
+	Luck  []int `yaml:"luck"`
+}
+
+// Ability is the special ability printed on the sheet. The text is for
+// display only.
+type Ability struct {
+	Name string `yaml:"name"`
+	Text string `yaml:"text"`
 }
 
 // AncientOne is the great old one the investigators face.
