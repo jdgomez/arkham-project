@@ -31,10 +31,13 @@ func movesLeft(loaded content.Content, state InvestigatorState) (int, error) {
 // Rulebook: "Movement Phase" - moving to a connected area costs one point.
 func movementActions(loaded content.Content, game Game) []Action {
 	var actions []Action
-	active, ok := stateOf(game, game.Active)
 	// ViewOf rejects content errors before the actions are listed, so here an
 	// error only means the investigator has no moves to offer.
-	if left, err := movesLeft(loaded, active); ok && err == nil && left > 0 {
+	active, err := stateOf(game, game.Active)
+	if err != nil {
+		return append(actions, Action{Type: ActionEndMovement})
+	}
+	if left, err := movesLeft(loaded, active); err == nil && left > 0 {
 		for _, area := range loaded.Areas() {
 			if area.ID == active.Location {
 				for _, connection := range area.Connections {
@@ -50,7 +53,7 @@ func movementActions(loaded content.Content, game Game) []Action {
 // spends one movement point. The Action must be available.
 func moveActive(game Game, action Action) Game {
 	game.Investigators = slices.Clone(game.Investigators)
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == game.Active })
+	index := indexOf(game, game.Active)
 	game.Investigators[index].Location = action.To
 	game.Investigators[index].MovesSpent++
 	return game
@@ -70,7 +73,7 @@ func endMovementOf(loaded content.Content, game Game) (Game, error) {
 		if err != nil {
 			return game, err
 		}
-		return advanceWhenNobodyEncounters(loaded, game), nil
+		return advanceWhenNobodyEncounters(loaded, game)
 	}
 	game.Active = next
 	return game, nil
@@ -101,7 +104,10 @@ func skipStreets(loaded content.Content, game Game) (Game, error) {
 	game.Events = slices.Clone(game.Events)
 	id := game.FirstPlayer
 	for range game.Investigators {
-		state, _ := stateOf(game, id)
+		state, err := stateOf(game, id)
+		if err != nil {
+			return game, fmt.Errorf("skipping streets: %w", err)
+		}
 		if inStreet[state.Location] {
 			sheet, ok := loaded.Investigator(id)
 			if !ok {

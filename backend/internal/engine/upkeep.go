@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/jdgomez/arkham-project/backend/internal/content"
@@ -16,8 +17,9 @@ var sliderPairs = []Slider{SliderSpeedSneak, SliderFightWill, SliderLoreLuck}
 // each step costing one point of Focus, up to their Focus.
 func upkeepActions(game Game) []Action {
 	var actions []Action
-	active, ok := stateOf(game, game.Active)
-	if ok && active.FocusSpent < active.Focus {
+	// A game without its active investigator has nothing to shift.
+	active, err := stateOf(game, game.Active)
+	if err == nil && active.FocusSpent < active.Focus {
 		for _, slider := range sliderPairs {
 			position := *sliderPosition(&active.Sliders, slider)
 			if position > 0 {
@@ -37,8 +39,7 @@ func upkeepActions(game Game) []Action {
 // Rulebook: "Upkeep Phase" - Focus.
 func shiftSlider(game Game, action Action) Game {
 	game.Investigators = slices.Clone(game.Investigators)
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == game.Active })
-	state := &game.Investigators[index]
+	state := &game.Investigators[indexOf(game, game.Active)]
 	step := 1
 	if action.Direction == DirectionLeft {
 		step = -1
@@ -79,19 +80,25 @@ func beginUpkeep(game Game) Game {
 // nextInvestigator is the investigator after the given one in player order,
 // wrapping around. With no investigators it returns the given id.
 func nextInvestigator(game Game, id string) string {
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+	index := indexOf(game, id)
 	if index < 0 {
 		return id
 	}
 	return game.Investigators[(index+1)%len(game.Investigators)].ID
 }
 
-func stateOf(game Game, id string) (InvestigatorState, bool) {
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+// indexOf is the position of the investigator in the game, or -1.
+func indexOf(game Game, id string) int {
+	return slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+}
+
+// stateOf is the state of the investigator, or ErrUnknownInvestigator.
+func stateOf(game Game, id string) (InvestigatorState, error) {
+	index := indexOf(game, id)
 	if index < 0 {
-		return InvestigatorState{}, false
+		return InvestigatorState{}, fmt.Errorf("%q: %w", id, ErrUnknownInvestigator)
 	}
-	return game.Investigators[index], true
+	return game.Investigators[index], nil
 }
 
 // sliderPosition points at the position of the given slider pair. An unknown

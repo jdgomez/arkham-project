@@ -40,17 +40,21 @@ func shuffle(ids []string, source *rand.Rand) {
 }
 
 // nextToEncounter is the first investigator in player order who stands in a
-// location and has not drawn an encounter this turn.
-func nextToEncounter(loaded content.Content, game Game) (InvestigatorState, bool) {
+// location and has not drawn an encounter this turn. It fails if the player
+// order names an investigator who is not in the game.
+func nextToEncounter(loaded content.Content, game Game) (InvestigatorState, bool, error) {
 	id := game.FirstPlayer
 	for range game.Investigators {
-		state, _ := stateOf(game, id)
+		state, err := stateOf(game, id)
+		if err != nil {
+			return InvestigatorState{}, false, fmt.Errorf("finding the next encounter: %w", err)
+		}
 		if loaded.DistrictOf(state.Location) != "" && !hasEncountered(game, id) {
-			return state, true
+			return state, true, nil
 		}
 		id = nextInvestigator(game, id)
 	}
-	return InvestigatorState{}, false
+	return InvestigatorState{}, false, nil
 }
 
 func hasEncountered(game Game, id string) bool {
@@ -67,7 +71,10 @@ func hasEncountered(game Game, id string) bool {
 // location's district and resolve the entry for that location; then shuffle
 // the card back into the deck.
 func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
-	state, ok := nextToEncounter(loaded, game)
+	state, ok, err := nextToEncounter(loaded, game)
+	if err != nil {
+		return game, err
+	}
 	if !ok {
 		return game, ErrActionNotAvailable
 	}
@@ -77,17 +84,7 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 		return game, fmt.Errorf("drawing encounter: the deck of %q is empty", district)
 	}
 	cardID := deck[0]
-	var entry content.EncounterEntry
-	for _, card := range loaded.Deck(district) {
-		if card.ID != cardID {
-			continue
-		}
-		for _, candidate := range card.Entries {
-			if candidate.Location == state.Location {
-				entry = candidate
-			}
-		}
-	}
+	entry := entryFor(loaded, district, cardID, state.Location)
 	// The shuffle depends on the seed and on how many encounters came before.
 	shuffle(deck, rand.New(rand.NewPCG(uint64(game.Seed), uint64(len(game.Encounters))+reshuffleStream)))
 	game.Decks = maps.Clone(game.Decks)
@@ -95,26 +92,55 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 	game.Encounters = append(slices.Clone(game.Encounters), EncounterRecord{
 		Turn: game.Turn, Investigator: state.ID, Location: state.Location, Card: cardID,
 	})
-	name := state.ID
-	if sheet, ok := loaded.Investigator(state.ID); ok {
-		name = sheet.Name
-	}
+	name := nameOf(loaded, state.ID)
 	game.Events = append(slices.Clone(game.Events), name+" draws: "+entry.Text)
-	for _, effect := range entry.Effects {
-		switch effect.Type {
-		case content.EffectGain:
-			game.Events = append(game.Events, fmt.Sprintf("%s: gain %d %s", name, effect.Amount, statName(effect.Stat)))
-		case content.EffectLose:
-			game.Events = append(game.Events, fmt.Sprintf("%s: lose %d %s", name, effect.Amount, statName(effect.Stat)))
-		}
-	}
+	game.Events = append(game.Events, announcedEffects(name, entry.Effects)...)
 	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
-	game, err := ApplyEffectsWithDice(loaded, dice, game, state.ID, entry.Effects)
+	game, err = ApplyEffectsWithDice(loaded, dice, game, state.ID, entry.Effects)
 	if err != nil {
 		return game, err
 	}
 	game.Rolls = dice.rolled
-	return advanceWhenNobodyEncounters(loaded, game), nil
+	return advanceWhenNobodyEncounters(loaded, game)
+}
+
+// entryFor is the entry of the card for the location, or the zero entry when
+// the card has none.
+func entryFor(loaded content.Content, district, cardID, location string) content.EncounterEntry {
+	for _, card := range loaded.Deck(district) {
+		if card.ID != cardID {
+			continue
+		}
+		for _, candidate := range card.Entries {
+			if candidate.Location == location {
+				return candidate
+			}
+		}
+	}
+	return content.EncounterEntry{}
+}
+
+// nameOf is the investigator's name, or their id when the content lacks them.
+func nameOf(loaded content.Content, id string) string {
+	if sheet, ok := loaded.Investigator(id); ok {
+		return sheet.Name
+	}
+	return id
+}
+
+// announcedEffects are the events that say which gains and losses an entry
+// announces, before they are applied.
+func announcedEffects(name string, effects []content.Effect) []string {
+	var events []string
+	for _, effect := range effects {
+		switch effect.Type {
+		case content.EffectGain:
+			events = append(events, fmt.Sprintf("%s: gain %d %s", name, effect.Amount, statName(effect.Stat)))
+		case content.EffectLose:
+			events = append(events, fmt.Sprintf("%s: lose %d %s", name, effect.Amount, statName(effect.Stat)))
+		}
+	}
+	return events
 }
 
 // advanceWhenNobodyEncounters moves on to Other World Encounters once nobody is
@@ -122,12 +148,13 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 //
 // Rulebook: "Turn Sequence" - each phase is resolved investigator by
 // investigator; the next phase begins after the last one.
-func advanceWhenNobodyEncounters(loaded content.Content, game Game) Game {
-	if _, ok := nextToEncounter(loaded, game); ok {
-		return game
+func advanceWhenNobodyEncounters(loaded content.Content, game Game) (Game, error) {
+	_, ok, err := nextToEncounter(loaded, game)
+	if err != nil || ok {
+		return game, err
 	}
 	game.Phase = PhaseOtherWorldEncounters
-	return game
+	return game, nil
 }
 
 // statName is how an event names a value: "Sanity", "Stamina", "Clues", "$".

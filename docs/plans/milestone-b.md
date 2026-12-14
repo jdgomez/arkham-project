@@ -165,12 +165,12 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Class:** refactor and hardening (behavior preserved except the content validation and event fixes below)
 - **Blocked by:** S9
 - **Acceptance criteria:**
-  - [ ] Given `upkeep.go`, then the id lookups are not duplicated; all tests stay green (seam: engine, refactor)
+  - [x] Given `upkeep.go`, then the id lookups are not duplicated; all tests stay green (seam: engine, refactor)
   - [ ] Given a district with locations but no encounter deck, then content validation fails naming the district (seam: content loading)
   - [ ] Given an effect that changes nothing because the stat is at its maximum, then no "gain" event is reported; effect events report the real change (seam: engine, table)
   - [ ] Given the seed-dependent events test, then it fixes its card instead of relying on what the seed draws (seam: engine)
-  - [ ] Given `stateOf` fails, then the error is returned, not ignored (seam: engine)
-  - [ ] Given `drawEncounterOf`, then it is split into smaller functions; all tests stay green (seam: engine, refactor)
+  - [x] Given `stateOf` fails, then the error is returned, not ignored (seam: engine)
+  - [x] Given `drawEncounterOf`, then it is split into smaller functions; all tests stay green (seam: engine, refactor)
 
 ## Out of this milestone
 

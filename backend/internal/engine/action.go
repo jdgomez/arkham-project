@@ -83,7 +83,9 @@ func AvailableActions(loaded content.Content, game Game) []Action {
 		return movementActions(loaded, game)
 	}
 	if game.Phase == PhaseArkhamEncounters {
-		if _, ok := nextToEncounter(loaded, game); ok {
+		// Apply cannot report an error from here: a game that cannot name its
+		// next investigator offers only End phase.
+		if _, ok, err := nextToEncounter(loaded, game); err == nil && ok {
 			return []Action{{Type: ActionEncounter}}
 		}
 	}

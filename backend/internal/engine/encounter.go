@@ -24,7 +24,7 @@ func ApplyEffects(loaded content.Content, game Game, id string, effects []conten
 
 // ApplyEffectsWithDice is ApplyEffects with the dice a check effect rolls.
 func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id string, effects []content.Effect) (Game, error) {
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+	index := indexOf(game, id)
 	if index < 0 {
 		return game, fmt.Errorf("applying effects: %q: %w", id, ErrUnknownInvestigator)
 	}
