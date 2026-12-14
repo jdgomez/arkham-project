@@ -276,3 +276,28 @@ func TestEndMovementHandsOverThenMovesOn(t *testing.T) {
 		t.Errorf("after Michael: %q, want Arkham Encounters", game.Phase)
 	}
 }
+
+// Rulebook: "Delayed" - a Delayed investigator skips their next Movement and
+// is no longer Delayed afterwards.
+func TestMovementSkipsADelayedInvestigator(t *testing.T) {
+	loaded := loadContent(t)
+	game := demoGame(t)
+	game.Investigators[0].Delayed = true
+
+	for _, name := range []string{"Mandy", "Michael"} {
+		var err error
+		if game, err = engine.Apply(loaded, game, engine.Action{Type: "Done"}); err != nil {
+			t.Fatalf("%s ends Upkeep: %v", name, err)
+		}
+	}
+
+	if game.Phase != "Movement" || game.Active != "michael-mcglen" {
+		t.Errorf("phase %q, active %q; want Movement, Michael", game.Phase, game.Active)
+	}
+	if game.Investigators[0].Delayed {
+		t.Errorf("Mandy is still Delayed, want recovered")
+	}
+	if want := "Mandy Thompson: skipped (delayed)"; !slices.Contains(viewOf(t, game).Events, want) {
+		t.Errorf("events = %q, want %q", viewOf(t, game).Events, want)
+	}
+}

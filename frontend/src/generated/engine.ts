@@ -73,6 +73,27 @@ export const ActionEndMovement: ActionType = "End movement";
  * district's encounter card during Arkham Encounters.
  */
 export const ActionEncounter: ActionType = "Encounter";
+/**
+ * ActionSpendClue spends one clue to roll one more die on a failed check.
+ */
+export const ActionSpendClue: ActionType = "Spend clue";
+/**
+ * ActionKeepRoll keeps the dice rolled so far and resolves the check.
+ */
+export const ActionKeepRoll: ActionType = "Keep roll";
+/**
+ * ActionReroll uses Mandy's ability to re-roll the dice of a check that did
+ * not succeed.
+ */
+export const ActionReroll: ActionType = "Re-roll failed dice";
+/**
+ * ActionAccept pays the cost of a pending choice; ActionDecline refuses it.
+ */
+export const ActionAccept: ActionType = "Accept";
+/**
+ * ActionAccept pays the cost of a pending choice; ActionDecline refuses it.
+ */
+export const ActionDecline: ActionType = "Decline";
 
 //////////
 // source: encounter.go
@@ -155,6 +176,21 @@ export interface Game {
    */
   lastRoll?: LastRoll;
   /**
+   * PendingCheck is a failed check waiting for the player to spend clues or
+   * keep the roll, nil when none.
+   */
+  pendingCheck?: PendingCheck;
+  /**
+   * PendingChoice is a choice waiting for the player to accept or decline,
+   * nil when none.
+   */
+  pendingChoice?: PendingChoice;
+  /**
+   * AbilityUsed lists the investigators whose once-per-turn ability is spent
+   * this turn.
+   */
+  abilityUsed?: string[];
+  /**
    * Decks holds, per district id, the order of its encounter cards.
    */
   decks?: { [key: string]: string[]};
@@ -170,6 +206,10 @@ export interface InvestigatorState {
   stamina: number /* int */;
   money: number /* int */;
   clues: number /* int */;
+  /**
+   * Delayed investigators skip their next Movement, then recover.
+   */
+  delayed?: boolean;
   /**
    * Focus is the sheet's Focus: how many slider steps fit in one Upkeep.
    */
@@ -197,6 +237,22 @@ export interface LastRoll {
   dice: number /* int */[];
   successes: number /* int */;
   passed: boolean;
+}
+/**
+ * PendingCheck is a failed check that the active investigator may still
+ * rescue with clues. Then holds the effects to apply after the check.
+ */
+export interface PendingCheck {
+  Check: any /* content.Effect */;
+  Then: any /* content.Effect */[];
+}
+/**
+ * PendingChoice is a choice the active investigator must accept or decline.
+ * Then holds the effects to apply after it.
+ */
+export interface PendingChoice {
+  Choice: any /* content.Effect */;
+  Then: any /* content.Effect */[];
 }
 
 //////////

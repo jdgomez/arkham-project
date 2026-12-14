@@ -215,6 +215,10 @@ func ApplyWith(loaded content.Content, game Game, action Action, dice Dice) (Gam
 	if err != nil {
 		return game, err
 	}
+	next, err = skipDelayed(loaded, next)
+	if err != nil {
+		return game, err
+	}
 	return skipStreets(loaded, next)
 }
 

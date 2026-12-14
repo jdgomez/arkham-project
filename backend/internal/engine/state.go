@@ -66,6 +66,8 @@ type InvestigatorState struct {
 	Stamina  int    `json:"stamina"`
 	Money    int    `json:"money"`
 	Clues    int    `json:"clues"`
+	// Delayed investigators skip their next Movement, then recover.
+	Delayed bool `json:"delayed,omitempty"`
 	// Focus is the sheet's Focus: how many slider steps fit in one Upkeep.
 	Focus int `json:"focus"`
 	// Sliders are the current positions of the sheet's slider pairs.

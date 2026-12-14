@@ -269,6 +269,32 @@ func skipStreets(loaded content.Content, game Game) (Game, error) {
 	return game, nil
 }
 
+// skipDelayed hands Movement over, with an event each, past the Delayed
+// investigators, who recover.
+//
+// Rulebook: "Delayed" - a Delayed investigator skips their next Movement and
+// then stands up again.
+func skipDelayed(loaded content.Content, game Game) (Game, error) {
+	for game.Phase == PhaseMovement {
+		active, ok := game.investigator(game.Active)
+		if !ok || !active.Delayed {
+			return game, nil
+		}
+		game.Investigators = slices.Clone(game.Investigators)
+		for i := range game.Investigators {
+			if game.Investigators[i].ID == game.Active {
+				game.Investigators[i].Delayed = false
+			}
+		}
+		game.Events = append(slices.Clone(game.Events), investigatorName(loaded, game.Active)+": skipped (delayed)")
+		var err error
+		if game, err = done(game); err != nil {
+			return game, err
+		}
+	}
+	return game, nil
+}
+
 func investigatorName(loaded content.Content, id string) string {
 	if sheet, ok := loaded.Investigator(id); ok {
 		return sheet.Name

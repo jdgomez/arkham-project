@@ -78,6 +78,16 @@ export interface Effect {
   required: number /* int */;
   pass: Effect[];
   fail: Effect[];
+  /**
+   * To is the area id a "move" effect sends the investigator to.
+   */
+  to: string;
+  /**
+   * A "choice" costs Amount money: Accept applies when the player pays,
+   * Decline when they refuse.
+   */
+  accept: Effect[];
+  decline: Effect[];
 }
 /**
  * Entry is what a card says for one location of its district. The text is for
