@@ -27,6 +27,7 @@ type Game struct {
 	AncientOne    string              `json:"ancientOne"`
 	FirstPlayer   string              `json:"firstPlayer"`
 	Active        string              `json:"active"`
+	Events        []string            `json:"events"`
 }
 
 // InvestigatorState is what changes about an investigator during play. The

@@ -100,6 +100,7 @@ export interface Game {
   ancientOne: string;
   firstPlayer: string;
   active: string;
+  events: string[];
 }
 /**
  * InvestigatorState is what changes about an investigator during play. The
@@ -173,4 +174,5 @@ export interface PlayerView {
   firstPlayer: string;
   active: string;
   availableActions: Action[];
+  events: string[];
 }
