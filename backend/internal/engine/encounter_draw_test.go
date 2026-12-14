@@ -192,3 +192,42 @@ func TestAnInvestigatorInAStreetDoesNotDraw(t *testing.T) {
 		t.Errorf("encounters = %+v, want only Michael's", game.Encounters)
 	}
 }
+
+// The player sees the entry's text, then the changes it applied, then what was
+// not applied yet. Turn 1 of the demo seed: Mandy draws miskatonic-u-5 at the
+// library (lose 1 Sanity), Michael draws merchant-district-3 at the river docks
+// (a pending effect).
+func TestADrawnEncounterReportsItsTextAndItsChangesAsEvents(t *testing.T) {
+	loaded := loadContent(t)
+	tests := []struct {
+		name  string
+		draws int
+		want  []string
+	}{
+		{"mandy", 1, []string{
+			"Mandy Thompson draws: A book in a dark corner of the library whispers terrible things to you. You lose 1 Sanity.",
+			"Mandy Thompson: lose 1 Sanity",
+		}},
+		{"michael", 2, nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			actions := []engine.Action{done, done, endMovement, endMovement}
+			for range test.draws {
+				actions = append(actions, drawEncounter)
+			}
+			events := viewOf(t, play(t, actions...)).Events
+			want := test.want
+			if test.name == "michael" {
+				entry := entryEffects(loaded, engine.EncounterRecord{Card: "merchant-district-3", Location: "river-docks"})
+				want = append(append([]string{}, test.want...), "Mandy Thompson draws: A book in a dark corner of the library whispers terrible things to you. You lose 1 Sanity.",
+					"Mandy Thompson: lose 1 Sanity",
+					"Michael McGlen draws: As you gaze at the waves, you feel a strange urge to throw yourself into the watery embrace of the ocean. Make a Will (+1) check to avoid being lost in time and space.",
+					"effect not implemented yet: "+entry[0].Text)
+			}
+			if !slices.Equal(events, want) {
+				t.Errorf("events = %q, want %q", events, want)
+			}
+		})
+	}
+}

@@ -77,14 +77,14 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 		return game, fmt.Errorf("drawing encounter: the deck of %q is empty", district)
 	}
 	cardID := deck[0]
-	var effects []content.Effect
+	var entry content.EncounterEntry
 	for _, card := range loaded.Deck(district) {
 		if card.ID != cardID {
 			continue
 		}
-		for _, entry := range card.Entries {
-			if entry.Location == state.Location {
-				effects = entry.Effects
+		for _, candidate := range card.Entries {
+			if candidate.Location == state.Location {
+				entry = candidate
 			}
 		}
 	}
@@ -95,5 +95,33 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 	game.Encounters = append(slices.Clone(game.Encounters), EncounterRecord{
 		Turn: game.Turn, Investigator: state.ID, Location: state.Location, Card: cardID,
 	})
-	return ApplyEffects(loaded, game, state.ID, effects)
+	name := state.ID
+	if sheet, ok := loaded.Investigator(state.ID); ok {
+		name = sheet.Name
+	}
+	game.Events = append(slices.Clone(game.Events), name+" draws: "+entry.Text)
+	for _, effect := range entry.Effects {
+		switch effect.Type {
+		case content.EffectGain:
+			game.Events = append(game.Events, fmt.Sprintf("%s: gain %d %s", name, effect.Amount, statName(effect.Stat)))
+		case content.EffectLose:
+			game.Events = append(game.Events, fmt.Sprintf("%s: lose %d %s", name, effect.Amount, statName(effect.Stat)))
+		}
+	}
+	return ApplyEffects(loaded, game, state.ID, entry.Effects)
+}
+
+// statName is how an event names a value: "Sanity", "Stamina", "Clues", "$".
+func statName(stat content.Stat) string {
+	switch stat {
+	case content.StatSanity:
+		return "Sanity"
+	case content.StatStamina:
+		return "Stamina"
+	case content.StatClues:
+		return "Clues"
+	case content.StatMoney:
+		return "Money"
+	}
+	return string(stat)
 }
