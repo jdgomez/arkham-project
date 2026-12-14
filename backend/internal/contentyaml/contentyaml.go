@@ -17,9 +17,17 @@ import (
 // Load reads and validates all the content files in the file system. Unknown
 // fields, empty files and files with more than one YAML document are errors.
 func Load(files fs.FS) (content.Content, error) {
-	locations, err := decodeFile[content.Area](files, "locations.yaml")
+	placed, err := decodeFile[location](files, "locations.yaml")
 	if err != nil {
 		return content.Content{}, err
+	}
+	locations := make([]content.Area, len(placed))
+	districtOf := map[string]string{}
+	for i, entry := range placed {
+		locations[i] = entry.Area
+		if entry.District != "" {
+			districtOf[entry.ID] = entry.District
+		}
 	}
 	streets, err := decodeFile[content.Area](files, "streets.yaml")
 	if err != nil {
@@ -36,7 +44,22 @@ func Load(files fs.FS) (content.Content, error) {
 	if err != nil {
 		return content.Content{}, err
 	}
-	return content.New(locations, streets, investigators, ancientOnes)
+	encounters, err := decodeFile[content.EncounterCard](files, "encounters.yaml")
+	if err != nil {
+		return content.Content{}, err
+	}
+	loaded, err := content.New(locations, streets, investigators, ancientOnes)
+	if err != nil {
+		return content.Content{}, err
+	}
+	return loaded.WithEncounters(districtOf, encounters)
+}
+
+// location is a board location as written in locations.yaml: an area with the
+// district whose encounter deck it draws from.
+type location struct {
+	content.Area `yaml:",inline"`
+	District     string `yaml:"district"`
 }
 
 // decodeFile reads the one YAML document of the file: a non-empty list.

@@ -97,12 +97,18 @@ func TestTheTwoStreetsConnectToEachOther(t *testing.T) {
 // validFiles is a small valid content directory that the error cases break in one place.
 func validFiles() fstest.MapFS {
 	return fstest.MapFS{
-		"locations.yaml":     {Data: []byte("- id: library\n  name: Library\n  connections: [streets]\n")},
+		"locations.yaml":     {Data: []byte("- id: library\n  name: Library\n  district: university\n  connections: [streets]\n")},
 		"streets.yaml":       {Data: []byte("- id: streets\n  name: Streets\n  connections: [library]\n")},
 		"investigators.yaml": {Data: []byte(validInvestigatorYAML("starting_location: library"))},
 		"ancient-ones.yaml":  {Data: []byte("- id: azathoth\n  name: Azathoth\n")},
+		"encounters.yaml":    {Data: []byte(validEncountersYAML)},
 	}
 }
+
+// validEncountersYAML is one card for the only location of validFiles.
+const validEncountersYAML = "- id: university-1\n  district: university\n  entries:\n" +
+	"    - location: library\n      text: You find a clue.\n" +
+	"      effects:\n        - {type: gain, stat: clues, amount: 1}\n"
 
 // validInvestigatorYAML is a valid investigator file with the given line
 // replacing the start of the sheet's first block, so a case can break it.
@@ -246,7 +252,7 @@ func TestLoadFailsOnAnInvestigatorWithANullRequiredKey(t *testing.T) {
 	}
 }
 
-var contentFiles = []string{"locations.yaml", "streets.yaml", "investigators.yaml", "ancient-ones.yaml"}
+var contentFiles = []string{"locations.yaml", "streets.yaml", "investigators.yaml", "ancient-ones.yaml", "encounters.yaml"}
 
 func TestLoadFailsOnAFileWithNoEntries(t *testing.T) {
 	tests := []struct {
@@ -352,4 +358,134 @@ func TestTheInvestigatorsHaveTheStatsOfTheirSheets(t *testing.T) {
 			}
 		})
 	}
+}
+
+var districts = []struct {
+	id        string
+	locations []string
+}{
+	{"merchant-district", []string{"unvisited-isle", "river-docks", "the-unnamable"}},
+	{"miskatonic-u", []string{"administration", "library", "science-building"}},
+}
+
+func TestEachDistrictHasAFiveCardDeckWithAnEntryPerLocation(t *testing.T) {
+	loaded := loadAll(t)
+
+	for _, district := range districts {
+		deck := loaded.Deck(district.id)
+		if len(deck) != 5 {
+			t.Errorf("deck of %s has %d cards, want 5", district.id, len(deck))
+		}
+		for _, card := range deck {
+			var got []string
+			for _, entry := range card.Entries {
+				got = append(got, entry.Location)
+			}
+			slices.Sort(got)
+			want := slices.Sorted(slices.Values(district.locations))
+			if !slices.Equal(got, want) {
+				t.Errorf("card %s has entries for %v, want %v", card.ID, got, want)
+			}
+		}
+	}
+}
+
+func TestEncounterEntriesCarryTheTextsAndEffectsOfThePhotos(t *testing.T) {
+	gain := func(stat content.Stat, amount int) content.Effect {
+		return content.Effect{Type: content.EffectGain, Stat: stat, Amount: amount}
+	}
+	lose := func(stat content.Stat, amount int) content.Effect {
+		return content.Effect{Type: content.EffectLose, Stat: stat, Amount: amount}
+	}
+	tests := []struct {
+		card, location string
+		textHas        string
+		real           []content.Effect
+	}{
+		{"merchant-district-3", "unvisited-isle", "constellations you have never seen", []content.Effect{lose(content.StatSanity, 1), gain(content.StatClues, 1)}},
+		{"merchant-district-5", "unvisited-isle", "silent man brushes against you", []content.Effect{lose(content.StatStamina, 1)}},
+		{"miskatonic-u-4", "administration", "Anthropology professor", []content.Effect{gain(content.StatClues, 1)}},
+		{"miskatonic-u-5", "library", "whispers terrible things", []content.Effect{lose(content.StatSanity, 1)}},
+		{"merchant-district-1", "river-docks", "arrested and taken to the Police Station", nil},
+		{"miskatonic-u-2", "library", "Abigail Foreman", nil},
+		{"miskatonic-u-3", "library", "late fees", nil},
+	}
+	loaded := loadAll(t)
+	for _, test := range tests {
+		t.Run(test.card+"/"+test.location, func(t *testing.T) {
+			entry := findEntry(t, loaded, test.card, test.location)
+			if !strings.Contains(entry.Text, test.textHas) {
+				t.Errorf("text = %q, want it to contain %q", entry.Text, test.textHas)
+			}
+			var real []content.Effect
+			for _, effect := range entry.Effects {
+				if effect.Type != content.EffectPending {
+					real = append(real, effect)
+				}
+			}
+			if !slices.Equal(real, test.real) {
+				t.Errorf("real effects = %v, want %v", real, test.real)
+			}
+		})
+	}
+}
+
+func findEntry(t *testing.T, loaded content.Content, cardID, location string) content.EncounterEntry {
+	t.Helper()
+	for _, district := range districts {
+		for _, card := range loaded.Deck(district.id) {
+			for _, entry := range card.Entries {
+				if card.ID == cardID && entry.Location == location {
+					return entry
+				}
+			}
+		}
+	}
+	t.Fatalf("no entry of card %q for %q", cardID, location)
+	return content.EncounterEntry{}
+}
+
+// TestThePendingEffectsOfTheContent lists every effect the engine cannot apply
+// yet. A later slice that implements one removes it from this list.
+func TestThePendingEffectsOfTheContent(t *testing.T) {
+	want := []string{
+		"merchant-district-1/river-docks", "merchant-district-1/the-unnamable", "merchant-district-1/unvisited-isle",
+		"merchant-district-2/river-docks", "merchant-district-2/the-unnamable", "merchant-district-2/unvisited-isle",
+		"merchant-district-3/river-docks", "merchant-district-3/the-unnamable",
+		"merchant-district-4/river-docks", "merchant-district-4/the-unnamable", "merchant-district-4/unvisited-isle",
+		"merchant-district-5/river-docks", "merchant-district-5/the-unnamable", "merchant-district-5/unvisited-isle",
+		"miskatonic-u-1/administration", "miskatonic-u-1/library", "miskatonic-u-1/science-building",
+		"miskatonic-u-2/administration", "miskatonic-u-2/library", "miskatonic-u-2/science-building",
+		"miskatonic-u-3/administration", "miskatonic-u-3/library", "miskatonic-u-3/science-building",
+		"miskatonic-u-4/library", "miskatonic-u-4/science-building",
+		"miskatonic-u-5/administration", "miskatonic-u-5/science-building",
+	}
+
+	var got []string
+	for _, pending := range loadAll(t).PendingEffects() {
+		if pending.Text == "" {
+			t.Errorf("pending effect of %s/%s has no text", pending.Card, pending.Location)
+		}
+		got = append(got, pending.Card+"/"+pending.Location)
+	}
+
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("pending effects = %v, want %v", got, want)
+	}
+}
+
+func TestLoadFailsOnACardEntryForALocationOfAnotherDistrict(t *testing.T) {
+	files := validFiles()
+	files["locations.yaml"] = &fstest.MapFile{Data: []byte(
+		"- id: library\n  name: Library\n  district: university\n  connections: [streets]\n" +
+			"- id: docks\n  name: Docks\n  district: waterfront\n  connections: [streets]\n")}
+	files["streets.yaml"] = &fstest.MapFile{Data: []byte("- id: streets\n  name: Streets\n  connections: [library, docks]\n")}
+	files["encounters.yaml"] = &fstest.MapFile{Data: []byte(validEncountersYAML +
+		"    - location: docks\n      text: Wrong district.\n      effects: []\n")}
+
+	_, err := contentyaml.Load(files)
+
+	assertErrorMentions(t, err, "university-1", "docks", "district")
 }

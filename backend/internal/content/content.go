@@ -71,6 +71,8 @@ type Content struct {
 	areas         []Area
 	investigators map[string]Investigator
 	ancientOnes   map[string]AncientOne
+	encounters    []EncounterCard
+	districtOf    map[string]string
 }
 
 // New validates the content and indexes it by id.

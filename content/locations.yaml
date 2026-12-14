@@ -1,18 +1,24 @@
 - id: unvisited-isle
   name: Unvisited Isle
+  district: merchant-district
   connections: [merchant-district-streets]
 - id: river-docks
   name: River Docks
+  district: merchant-district
   connections: [merchant-district-streets]
 - id: the-unnamable
   name: The Unnamable
+  district: merchant-district
   connections: [merchant-district-streets]
 - id: administration
   name: Administration
+  district: miskatonic-u
   connections: [miskatonic-u-streets]
 - id: library
   name: Library
+  district: miskatonic-u
   connections: [miskatonic-u-streets]
 - id: science-building
   name: Science Building
+  district: miskatonic-u
   connections: [miskatonic-u-streets]
