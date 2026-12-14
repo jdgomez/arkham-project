@@ -21,6 +21,7 @@ const mandy: InvestigatorView = {
   maxStamina: 5,
   focus: 2,
   focusLeft: 2,
+  movesLeft: 0,
   skills: { speed: 3, sneak: 1, fight: 2, will: 4, lore: 3, luck: 1 },
   money: 6,
   clues: 4,
@@ -36,6 +37,7 @@ const michael: InvestigatorView = {
   maxStamina: 7,
   focus: 1,
   focusLeft: 1,
+  movesLeft: 0,
   money: 8,
   clues: 0,
 };

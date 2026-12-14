@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"github.com/jdgomez/arkham-project/backend/internal/content"
 	"slices"
 )
 
@@ -19,6 +20,12 @@ const ActionShiftSlider ActionType = "Shift slider"
 
 // ActionDone closes the active investigator's part of Upkeep.
 const ActionDone ActionType = "Done"
+
+// ActionMove moves the active investigator to a connected area during Movement.
+const ActionMove ActionType = "Move"
+
+// ActionEndMovement closes the active investigator's part of Movement.
+const ActionEndMovement ActionType = "End movement"
 
 // Slider names a slider pair of an investigator sheet.
 type Slider string
@@ -45,6 +52,7 @@ type Action struct {
 	Type      ActionType `json:"type"`
 	Slider    Slider     `json:"slider,omitempty"`
 	Direction Direction  `json:"direction,omitempty"`
+	To        string     `json:"to,omitempty"`
 }
 
 // ErrActionNotAvailable is returned when an Action is not among the Available
@@ -63,21 +71,28 @@ var phaseOrder = []Phase{
 }
 
 // AvailableActions lists what the player can do in the game.
-func AvailableActions(game Game) []Action {
+func AvailableActions(loaded content.Content, game Game) []Action {
 	if game.Phase == PhaseUpkeep && game.Active != "" {
 		return upkeepActions(game)
+	}
+	if game.Phase == PhaseMovement && game.Active != "" {
+		return movementActions(loaded, game)
 	}
 	return []Action{{Type: ActionEndPhase}}
 }
 
 // Apply returns the game after the Action. The given game is not changed.
-func Apply(game Game, action Action) (Game, error) {
-	if !slices.Contains(AvailableActions(game), action) {
+func Apply(loaded content.Content, game Game, action Action) (Game, error) {
+	if !slices.Contains(AvailableActions(loaded, game), action) {
 		return game, ErrActionNotAvailable
 	}
 	switch action.Type {
 	case ActionShiftSlider:
 		return shiftSlider(game, action), nil
+	case ActionMove:
+		return moveActive(game, action), nil
+	case ActionEndMovement:
+		return endMovementOf(game), nil
 	case ActionDone:
 		return finishUpkeepOf(game), nil
 	default:

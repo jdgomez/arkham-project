@@ -121,7 +121,7 @@ func TestSlidersDoNotMovePastTheirEnds(t *testing.T) {
 			game := demoGame(t)
 			game.Investigators[0].Sliders = test.position
 
-			got := engine.AvailableActions(game)
+			got := engine.AvailableActions(loadContent(t), game)
 
 			for _, action := range test.absent {
 				if slices.Contains(got, action) {
@@ -138,7 +138,7 @@ func TestSlidersDoNotMovePastTheirEnds(t *testing.T) {
 func TestShiftingPastTheEndIsRejected(t *testing.T) {
 	start := demoGame(t)
 
-	_, err := engine.Apply(start, shift(engine.SliderSpeedSneak, engine.DirectionLeft))
+	_, err := engine.Apply(loadContent(t), start, shift(engine.SliderSpeedSneak, engine.DirectionLeft))
 
 	if err == nil {
 		t.Error("Apply returned no error, want the Action rejected")
@@ -155,7 +155,7 @@ func TestDoneHandsUpkeepToTheNextInvestigatorAndThenToMovement(t *testing.T) {
 		wantActive string
 	}{
 		{"after Mandy", []engine.Action{done}, engine.PhaseUpkeep, "michael-mcglen"},
-		{"after Michael", []engine.Action{done, done}, engine.PhaseMovement, ""},
+		{"after Michael", []engine.Action{done, done}, engine.PhaseMovement, "mandy-thompson"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -187,7 +187,7 @@ func TestEachInvestigatorHasTheirOwnFocus(t *testing.T) {
 // passes to the next investigator.
 func TestTheFirstPlayerPassesOnAtTheEndOfMythos(t *testing.T) {
 	// Done, Done, then End phase for Movement, Arkham, Other World and Mythos.
-	turn := append([]engine.Action{done, done}, endPhases(4)...)
+	turn := append([]engine.Action{done, done}, restOfTurn()...)
 	tests := []struct {
 		name       string
 		turns      int
@@ -222,7 +222,7 @@ func TestFocusIsRestoredInTheNextUpkeep(t *testing.T) {
 		shift(engine.SliderSpeedSneak, engine.DirectionRight),
 		done, done,
 	}
-	actions = append(actions, endPhases(4)...)
+	actions = append(actions, restOfTurn()...)
 
 	game := play(t, actions...)
 

@@ -12,7 +12,7 @@ func play(t *testing.T, actions ...engine.Action) engine.Game {
 	game := demoGame(t)
 	for i, action := range actions {
 		var err error
-		game, err = engine.Apply(game, action)
+		game, err = engine.Apply(loadContent(t), game, action)
 		if err != nil {
 			t.Fatalf("action %d (%q): %v", i+1, action.Type, err)
 		}
@@ -43,7 +43,7 @@ func TestEndingPhasesAdvancesTurnAfterTurn(t *testing.T) {
 			var actions []engine.Action
 			for range test.turns {
 				actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"})
-				actions = append(actions, endPhases(4)...)
+				actions = append(actions, restOfTurn()...)
 			}
 
 			game := play(t, actions...)
