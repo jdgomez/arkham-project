@@ -1,5 +1,6 @@
 <script lang="ts">
   import Board from './Board.svelte';
+  import Investigators from './Investigators.svelte';
   import ActionList from './ActionList.svelte';
   import { fetchGame, sendAction } from './api';
   import { DemoGameID, type Action, type PlayerView } from './generated/engine';
@@ -35,6 +36,11 @@
   <h1>Turn {view.turn} - {view.phase}</h1>
   <p>Ancient One: {view.ancientOne.name}</p>
   <Board board={view.board} investigators={view.investigators} />
+  <Investigators
+    board={view.board}
+    investigators={view.investigators}
+    firstPlayer={view.firstPlayer}
+  />
   <ActionList actions={view.availableActions} onaction={act} disabled={pending} />
 {:else if !error}
   <p>Loading...</p>
