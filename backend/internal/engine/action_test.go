@@ -100,7 +100,13 @@ func TestAvailableActions(t *testing.T) {
 		game engine.Game
 		want []engine.Action
 	}{
-		{"the demo game", demoGame(t), []engine.Action{{Type: "End phase"}}},
+		{"Upkeep of the demo game, Mandy active", demoGame(t), []engine.Action{
+			{Type: "Shift slider", Slider: "speed-sneak", Direction: "right"},
+			{Type: "Shift slider", Slider: "fight-will", Direction: "right"},
+			{Type: "Shift slider", Slider: "lore-luck", Direction: "right"},
+			{Type: "Done"},
+		}},
+		{"Movement without investigators", engine.Game{Turn: 1, Phase: "Movement"}, []engine.Action{{Type: "End phase"}}},
 		{"Mythos of a later turn", engine.Game{Turn: 7, Phase: "Mythos"}, []engine.Action{{Type: "End phase"}}},
 	}
 	for _, test := range tests {

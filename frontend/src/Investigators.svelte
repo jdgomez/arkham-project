@@ -30,6 +30,7 @@
         <p>Sanity: {investigator.sanity}/{investigator.maxSanity}</p>
         <p>Stamina: {investigator.stamina}/{investigator.maxStamina}</p>
         <p>Focus: {investigator.focus}</p>
+        <p>Focus left: {investigator.focusLeft}</p>
         <p>{skills(investigator)}</p>
         <p>Money: ${investigator.money}</p>
         <p>Clues: {investigator.clues}</p>

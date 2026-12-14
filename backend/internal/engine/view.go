@@ -19,6 +19,7 @@ type InvestigatorView struct {
 	Skills     Skills `json:"skills"`
 	Money      int    `json:"money"`
 	Clues      int    `json:"clues"`
+	FocusLeft  int    `json:"focusLeft"`
 }
 
 // Skills are the six skill values an investigator has at their current slider
@@ -41,6 +42,7 @@ type PlayerView struct {
 	Investigators    []InvestigatorView `json:"investigators"`
 	AncientOne       content.AncientOne `json:"ancientOne"`
 	FirstPlayer      string             `json:"firstPlayer"`
+	Active           string             `json:"active"`
 	AvailableActions []Action           `json:"availableActions"`
 }
 
@@ -63,6 +65,7 @@ func ViewOf(loaded content.Content, game Game) (PlayerView, error) {
 		Investigators:    investigators,
 		AncientOne:       ancientOne,
 		FirstPlayer:      game.FirstPlayer,
+		Active:           game.Active,
 		AvailableActions: AvailableActions(game),
 	}, nil
 }
@@ -85,6 +88,7 @@ func investigatorsOf(loaded content.Content, game Game) ([]InvestigatorView, err
 			Focus:  investigator.Focus,
 			Skills: skills,
 			Money:  state.Money, Clues: state.Clues,
+			FocusLeft: state.Focus - state.FocusSpent,
 		})
 	}
 	return investigators, nil

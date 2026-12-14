@@ -36,11 +36,11 @@ func TestDemoSetupPlacesTheInvestigatorsAtFullHealthWithSlidersAtTheirFirstPosit
 	want := []engine.InvestigatorState{
 		{
 			ID: "mandy-thompson", Location: "library", Sanity: 5, Stamina: 5,
-			Money: 6, Clues: 4, Sliders: engine.SliderSettings{},
+			Money: 6, Clues: 4, Sliders: engine.SliderSettings{}, Focus: 2,
 		},
 		{
 			ID: "michael-mcglen", Location: "river-docks", Sanity: 3, Stamina: 7,
-			Money: 8, Clues: 0, Sliders: engine.SliderSettings{},
+			Money: 8, Clues: 0, Sliders: engine.SliderSettings{}, Focus: 1,
 		},
 	}
 	if !reflect.DeepEqual(game.Investigators, want) {

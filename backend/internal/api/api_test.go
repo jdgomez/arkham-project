@@ -6,8 +6,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jdgomez/arkham-project/backend/internal/api"
@@ -74,11 +76,16 @@ func decodeView(t *testing.T, response *httptest.ResponseRecorder) view {
 	return decoded
 }
 
-func TestGetDemoGameListsEndPhaseAsTheOnlyAvailableAction(t *testing.T) {
+func TestGetDemoGameListsTheUpkeepActionsOfTheActiveInvestigator(t *testing.T) {
 	decoded := decodeView(t, get(t, "/games/demo"))
 
-	if len(decoded.AvailableActions) != 1 || decoded.AvailableActions[0].Type != "End phase" {
-		t.Errorf("available actions = %+v, want only \"End phase\"", decoded.AvailableActions)
+	var types []string
+	for _, action := range decoded.AvailableActions {
+		types = append(types, action.Type)
+	}
+	want := []string{"Shift slider", "Shift slider", "Shift slider", "Done"}
+	if !slices.Equal(types, want) {
+		t.Errorf("available action types = %v, want %v", types, want)
 	}
 }
 
@@ -88,8 +95,11 @@ func post(handler http.Handler, path, body string) *httptest.ResponseRecorder {
 	return response
 }
 
-func TestPostEndPhaseReturnsTheNewState(t *testing.T) {
-	response := post(newServer(t), "/games/demo/actions", `{"type":"End phase"}`)
+func TestPostDoneForEachInvestigatorReturnsTheMovementState(t *testing.T) {
+	server := newServer(t)
+	post(server, "/games/demo/actions", `{"type":"Done"}`)
+
+	response := post(server, "/games/demo/actions", `{"type":"Done"}`)
 
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusOK)
@@ -117,24 +127,36 @@ func TestPostAnActionThatIsNotAvailableIsRejectedAndTheGameIsUnchanged(t *testin
 }
 
 func TestSimultaneousActionsAreAllApplied(t *testing.T) {
-	const clicks = 100 // 20 whole turns of 5 phases
+	const turns = 20
+	const burst = 100 // concurrent End phase posts per turn; only the four phases after Upkeep can succeed
 	server := newServer(t)
 
-	var wg sync.WaitGroup
-	for range clicks {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			post(server, "/games/demo/actions", `{"type":"End phase"}`)
-		}()
+	var applied atomic.Int64
+	for range turns {
+		// Upkeep ends with Done for each investigator, so it stays serial.
+		post(server, "/games/demo/actions", `{"type":"Done"}`)
+		post(server, "/games/demo/actions", `{"type":"Done"}`)
+		var wg sync.WaitGroup
+		for range burst {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if post(server, "/games/demo/actions", `{"type":"End phase"}`).Code == http.StatusOK {
+					applied.Add(1)
+				}
+			}()
+		}
+		wg.Wait()
 	}
-	wg.Wait()
 
 	after := httptest.NewRecorder()
 	server.ServeHTTP(after, httptest.NewRequest(http.MethodGet, "/games/demo", nil))
 	decoded := decodeView(t, after)
 	if decoded.Turn != 21 || decoded.Phase != "Upkeep" {
 		t.Errorf("game = turn %d, phase %q; want turn 21, phase \"Upkeep\"", decoded.Turn, decoded.Phase)
+	}
+	if want := int64(turns * 4); applied.Load() != want {
+		t.Errorf("applied End phase posts = %d, want %d", applied.Load(), want)
 	}
 }
 

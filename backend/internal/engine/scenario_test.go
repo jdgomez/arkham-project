@@ -31,16 +31,22 @@ func endPhases(count int) []engine.Action {
 func TestEndingPhasesAdvancesTurnAfterTurn(t *testing.T) {
 	tests := []struct {
 		name      string
-		endPhases int
+		turns     int
 		wantTurn  int
 		wantPhase engine.Phase
 	}{
-		{"a whole turn", 5, 2, "Upkeep"},
-		{"two whole turns", 10, 3, "Upkeep"},
+		{"a whole turn", 1, 2, "Upkeep"},
+		{"two whole turns", 2, 3, "Upkeep"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			game := play(t, endPhases(test.endPhases)...)
+			var actions []engine.Action
+			for range test.turns {
+				actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"})
+				actions = append(actions, endPhases(4)...)
+			}
+
+			game := play(t, actions...)
 
 			if game.Turn != test.wantTurn || game.Phase != test.wantPhase {
 				t.Errorf("game = turn %d, %q; want turn %d, %q",

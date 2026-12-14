@@ -33,3 +33,18 @@ test('while disabled, the Actions cannot be clicked', async () => {
   expect(button.hasAttribute('disabled')).toBe(true);
   expect(onaction).not.toHaveBeenCalled();
 });
+
+test('tells the slider Actions apart by slider and direction and sends the whole Action', async () => {
+  const onaction = vi.fn();
+  const shift = { type: 'Shift slider', slider: 'speed-sneak', direction: 'right' } as const;
+  render(ActionList, {
+    actions: [shift, { ...shift, slider: 'fight-will', direction: 'left' }, { type: 'Done' }],
+    onaction,
+  });
+
+  await userEvent.click(screen.getByRole('button', { name: 'Shift Speed/Sneak right' }));
+
+  expect(screen.getByRole('button', { name: 'Shift Fight/Will left' })).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Done' })).toBeDefined();
+  expect(onaction).toHaveBeenCalledExactlyOnceWith(shift);
+});

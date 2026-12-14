@@ -13,10 +13,41 @@ export type ActionType = string;
  */
 export const ActionEndPhase: ActionType = "End phase";
 /**
- * Action is a choice the player makes.
+ * ActionShiftSlider moves one slider pair of the active investigator one step
+ * during Upkeep.
+ */
+export const ActionShiftSlider: ActionType = "Shift slider";
+/**
+ * ActionDone closes the active investigator's part of Upkeep.
+ */
+export const ActionDone: ActionType = "Done";
+/**
+ * Slider names a slider pair of an investigator sheet.
+ */
+export const SliderSpeedSneak = "speed-sneak";
+export const SliderFightWill = "fight-will";
+export const SliderLoreLuck = "lore-luck";
+/**
+ * The three slider pairs of an investigator sheet.
+ */
+export type Slider = typeof SliderSpeedSneak | typeof SliderFightWill | typeof SliderLoreLuck;
+/**
+ * Direction says which way a slider moves along the sheet.
+ */
+export const DirectionLeft = "left";
+export const DirectionRight = "right";
+/**
+ * The two ways a slider can move.
+ */
+export type Direction = typeof DirectionLeft | typeof DirectionRight;
+/**
+ * Action is a choice the player makes. Slider and Direction are only used by
+ * ActionShiftSlider.
  */
 export interface Action {
   type: ActionType;
+  slider?: Slider;
+  direction?: Direction;
 }
 
 //////////
@@ -59,6 +90,7 @@ export interface Game {
   investigators: InvestigatorState[];
   ancientOne: string;
   firstPlayer: string;
+  active: string;
 }
 /**
  * InvestigatorState is what changes about an investigator during play. The
@@ -72,6 +104,8 @@ export interface InvestigatorState {
   money: number /* int */;
   clues: number /* int */;
   sliders: SliderSettings;
+  focus: number /* int */;
+  focusSpent: number /* int */;
 }
 /**
  * SliderSettings is the position of each slider pair, counted from 0 (the first
@@ -101,6 +135,7 @@ export interface InvestigatorView {
   skills: Skills;
   money: number /* int */;
   clues: number /* int */;
+  focusLeft: number /* int */;
 }
 /**
  * Skills are the six skill values an investigator has at their current slider
@@ -125,5 +160,6 @@ export interface PlayerView {
   investigators: InvestigatorView[];
   ancientOne: AncientOne;
   firstPlayer: string;
+  active: string;
   availableActions: Action[];
 }

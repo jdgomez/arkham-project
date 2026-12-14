@@ -13,9 +13,38 @@ type ActionType string
 // its own Actions from milestone (b) on.
 const ActionEndPhase ActionType = "End phase"
 
-// Action is a choice the player makes.
+// ActionShiftSlider moves one slider pair of the active investigator one step
+// during Upkeep.
+const ActionShiftSlider ActionType = "Shift slider"
+
+// ActionDone closes the active investigator's part of Upkeep.
+const ActionDone ActionType = "Done"
+
+// Slider names a slider pair of an investigator sheet.
+type Slider string
+
+// The three slider pairs of an investigator sheet.
+const (
+	SliderSpeedSneak Slider = "speed-sneak"
+	SliderFightWill  Slider = "fight-will"
+	SliderLoreLuck   Slider = "lore-luck"
+)
+
+// Direction says which way a slider moves along the sheet.
+type Direction string
+
+// The two ways a slider can move.
+const (
+	DirectionLeft  Direction = "left"
+	DirectionRight Direction = "right"
+)
+
+// Action is a choice the player makes. Slider and Direction are only used by
+// ActionShiftSlider.
 type Action struct {
-	Type ActionType `json:"type"`
+	Type      ActionType `json:"type"`
+	Slider    Slider     `json:"slider,omitempty"`
+	Direction Direction  `json:"direction,omitempty"`
 }
 
 // ErrActionNotAvailable is returned when an Action is not among the Available
@@ -34,7 +63,10 @@ var phaseOrder = []Phase{
 }
 
 // AvailableActions lists what the player can do in the game.
-func AvailableActions(Game) []Action {
+func AvailableActions(game Game) []Action {
+	if game.Phase == PhaseUpkeep && game.Active != "" {
+		return upkeepActions(game)
+	}
 	return []Action{{Type: ActionEndPhase}}
 }
 
@@ -43,7 +75,14 @@ func Apply(game Game, action Action) (Game, error) {
 	if !slices.Contains(AvailableActions(game), action) {
 		return game, ErrActionNotAvailable
 	}
-	return endPhase(game)
+	switch action.Type {
+	case ActionShiftSlider:
+		return shiftSlider(game, action), nil
+	case ActionDone:
+		return finishUpkeepOf(game), nil
+	default:
+		return endPhase(game)
+	}
 }
 
 // endPhase moves to the next phase; after Mythos, to Upkeep of the next turn.
@@ -58,8 +97,12 @@ func endPhase(game Game) (Game, error) {
 	next := current + 1
 	if next == len(phaseOrder) {
 		game.Turn++
+		game.FirstPlayer = nextInvestigator(game, game.FirstPlayer)
 		next = 0
 	}
 	game.Phase = phaseOrder[next]
+	if next == 0 {
+		game = beginUpkeep(game)
+	}
 	return game, nil
 }
