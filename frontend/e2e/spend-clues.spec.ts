@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect, contentDir } from './fixtures';
@@ -31,7 +31,13 @@ function contentWithALoreCheckAtTheLibrary(): string {
   return dir;
 }
 
-test.use({ contentOverride: contentWithALoreCheckAtTheLibrary() });
+const contentCopy = contentWithALoreCheckAtTheLibrary();
+
+test.use({ contentOverride: contentCopy });
+
+test.afterAll(() => {
+  rmSync(contentCopy, { recursive: true, force: true });
+});
 
 test('the player spends a clue after a failed roll and sees the extra die and the new outcome', async ({
   page,

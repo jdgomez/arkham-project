@@ -91,6 +91,9 @@ func SpendClue(loaded content.Content, dice Dice, game Game) (Game, error) {
 }
 
 // StopSpending keeps the dice rolled so far and resolves the pending check.
+//
+// Rulebook: "Skill Checks" - after rolling, the investigator may spend any
+// number of clue tokens, including none; stopping keeps the dice rolled so far.
 func StopSpending(loaded content.Content, dice Dice, game Game) (Game, error) {
 	_, index, sheet, err := pendingOf(loaded, game)
 	if err != nil {

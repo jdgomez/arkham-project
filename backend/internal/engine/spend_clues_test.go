@@ -94,7 +94,7 @@ func TestSpendingAClueRollsOneMoreDie(t *testing.T) {
 // is 0 or less; each one rolls one die.
 func TestCluesCanBeSpentWhenSkillPlusModifierIsZeroOrLess(t *testing.T) {
 	game := mandyWithClues(t, 1)
-	game.Investigators[0].Sliders.LoreLuck = 0 // Lore 1 (see the sheet), so Lore (-1) rolls nothing
+	setLoreLuck(&game, "mandy-thompson", 0) // Lore 1 (see the sheet), so Lore (-1) rolls nothing
 	game = rolled(t, game)
 	if game.Pending == nil {
 		t.Fatalf("pending = nil after a failed check with 1 clue, want a pending check")
