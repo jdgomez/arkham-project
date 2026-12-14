@@ -237,19 +237,18 @@ func TestArkhamEncountersIsSkippedAtOnceWhenNobodyIsInALocation(t *testing.T) {
 	}
 }
 
-// Plan S5: the roll is the same on every run of the demo seed. Turn 1: Mandy
+// Plan S5: the roll of the demo seed is the recorded one (the E2E replays it in
+// a fresh server). Turn 1: Mandy
 // draws miskatonic-u-5 (no check), then Michael draws merchant-district-3 at the
 // river docks: a Will (+1) check, and the seeded dice decide his roll.
-func TestTheDemoSeedRollsTheSameCheckOnEveryRun(t *testing.T) {
+func TestTheDemoSeedRollsMichaelsRiverDocksCheckAsRecorded(t *testing.T) {
 	want := engine.CheckRecord{
 		Investigator: "michael-mcglen", Skill: "will", Dice: []int{5, 5, 2, 6, 2}, Successes: 3, Passed: true,
 	}
-	for run := 1; run <= 2; run++ {
-		game := play(t, done, done, endMovement, endMovement, drawEncounter, drawEncounter)
+	game := play(t, done, done, endMovement, endMovement, drawEncounter, drawEncounter)
 
-		got := viewOf(t, game).LastCheck
-		if got == nil || !reflect.DeepEqual(*got, want) {
-			t.Errorf("run %d: last check = %+v, want %+v", run, got, want)
-		}
+	got := viewOf(t, game).LastCheck
+	if got == nil || !reflect.DeepEqual(*got, want) {
+		t.Errorf("last check = %+v, want %+v", got, want)
 	}
 }

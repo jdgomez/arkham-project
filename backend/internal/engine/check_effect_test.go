@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/jdgomez/arkham-project/backend/internal/content"
@@ -104,5 +105,51 @@ func TestTheViewShowsTheLastRoll(t *testing.T) {
 func TestTheViewHasNoLastRollBeforeAnyCheck(t *testing.T) {
 	if view := viewOf(t, demoGame(t)); view.LastCheck != nil {
 		t.Errorf("last check = %+v, want none", view.LastCheck)
+	}
+}
+
+// A failed check reports the pending effect of its failure branch as an event.
+func TestAFailedCheckReportsThePendingEffectOfItsFailureBranch(t *testing.T) {
+	check := content.Effect{
+		Type: content.EffectCheck, Skill: content.SkillLore, Modifier: -1, Required: 1,
+		OnFailure: []content.Effect{{Type: content.EffectPending, Text: "lost in time and space"}},
+	}
+	game := demoGame(t)
+	setLoreLuck(&game, "mandy-thompson", 2)
+
+	got, err := engine.ApplyEffectsWithDice(loadContent(t), &fixedDice{faces: []int{4, 2}}, game, "mandy-thompson", []content.Effect{check})
+
+	if err != nil {
+		t.Fatalf("ApplyEffectsWithDice returned error: %v", err)
+	}
+	want := []string{"effect not implemented yet: lost in time and space"}
+	if !slices.Equal(got.Events, want) {
+		t.Errorf("events = %q, want %q", got.Events, want)
+	}
+}
+
+// A check inside the branch of another check is rolled too, and the view shows
+// the last roll of the two.
+func TestACheckInsideABranchIsRolledAndItsRollIsTheLastOne(t *testing.T) {
+	inner := content.Effect{Type: content.EffectCheck, Skill: content.SkillLore, Modifier: -1, Required: 1}
+	outer := content.Effect{
+		Type: content.EffectCheck, Skill: content.SkillLore, Modifier: -1, Required: 1,
+		OnSuccess: []content.Effect{inner},
+	}
+	game := demoGame(t)
+	setLoreLuck(&game, "mandy-thompson", 2)
+	dice := &fixedDice{faces: []int{5, 2, 1, 3}}
+
+	got, err := engine.ApplyEffectsWithDice(loadContent(t), dice, game, "mandy-thompson", []content.Effect{outer})
+
+	if err != nil {
+		t.Fatalf("ApplyEffectsWithDice returned error: %v", err)
+	}
+	want := engine.CheckRecord{Investigator: "mandy-thompson", Skill: "lore", Dice: []int{1, 3}, Successes: 0, Passed: false}
+	if !reflect.DeepEqual(got.LastCheck, &want) {
+		t.Errorf("last check = %+v, want %+v", got.LastCheck, &want)
+	}
+	if dice.rolled != 4 {
+		t.Errorf("rolled %d dice, want 4", dice.rolled)
 	}
 }

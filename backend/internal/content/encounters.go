@@ -43,6 +43,9 @@ const (
 	SkillLuck  Skill = "luck"
 )
 
+// Skills lists every skill, the one list that says which skills exist.
+var Skills = []Skill{SkillSpeed, SkillSneak, SkillFight, SkillWill, SkillLore, SkillLuck}
+
 // Effect is one thing an encounter entry does. Gain and lose change Stat by
 // Amount; pending carries only Text. A check rolls Skill plus Modifier dice,
 // needs Required successes and applies OnSuccess or OnFailure.
@@ -221,7 +224,7 @@ func pendingTexts(effects []Effect) []string {
 }
 
 func validateCheck(effect Effect) error {
-	if !slices.Contains([]Skill{SkillSpeed, SkillSneak, SkillFight, SkillWill, SkillLore, SkillLuck}, effect.Skill) {
+	if !slices.Contains(Skills, effect.Skill) {
 		return fmt.Errorf("check of unknown skill %q", effect.Skill)
 	}
 	if effect.Required < 1 {

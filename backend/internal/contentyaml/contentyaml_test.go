@@ -397,11 +397,18 @@ func TestEncounterEntriesCarryTheTextsAndEffectsOfThePhotos(t *testing.T) {
 	lose := func(stat content.Stat, amount int) content.Effect {
 		return content.Effect{Type: content.EffectLose, Stat: stat, Amount: amount}
 	}
+	const docksText = "As you gaze at the waves, you feel a strange urge to throw yourself into the watery embrace of the ocean. Make a Will (+1) check to avoid being lost in time and space."
+	// The photo asks for a Will (+1) check; what happens on a failure is not transcribed yet.
+	docksCheck := content.Effect{
+		Type: content.EffectCheck, Skill: content.SkillWill, Modifier: 1, Required: 1,
+		OnFailure: []content.Effect{{Type: content.EffectPending, Text: docksText}},
+	}
 	tests := []struct {
 		card, location string
 		textHas        string
 		real           []content.Effect
 	}{
+		{"merchant-district-3", "river-docks", docksText, []content.Effect{docksCheck}},
 		{"merchant-district-3", "unvisited-isle", "constellations you have never seen", []content.Effect{lose(content.StatSanity, 1), gain(content.StatClues, 1)}},
 		{"merchant-district-5", "unvisited-isle", "silent man brushes against you", []content.Effect{lose(content.StatStamina, 1)}},
 		{"miskatonic-u-4", "administration", "Anthropology professor", []content.Effect{gain(content.StatClues, 1)}},

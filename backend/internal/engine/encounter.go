@@ -45,7 +45,7 @@ func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id strin
 			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
 		case content.EffectCheck:
 			var err error
-			if game, err = resolveCheck(loaded, dice, game, index, effect); err != nil {
+			if game, err = resolveCheck(loaded, dice, game, index, sheet, effect); err != nil {
 				return game, err
 			}
 			state = &game.Investigators[index]
@@ -73,30 +73,39 @@ func change(state *InvestigatorState, sheet content.Investigator, stat content.S
 
 // skillValue is the investigator's value of a skill at their slider positions.
 func skillValue(sheet content.Investigator, state InvestigatorState, skill content.Skill) (int, error) {
+	if !slices.Contains(content.Skills, skill) {
+		return 0, fmt.Errorf("unknown skill %q", skill)
+	}
 	skills, err := skillsAt(sheet.Sliders, state.Sliders)
 	if err != nil {
 		return 0, err
 	}
-	values := map[content.Skill]int{
-		content.SkillSpeed: skills.Speed, content.SkillSneak: skills.Sneak,
-		content.SkillFight: skills.Fight, content.SkillWill: skills.Will,
-		content.SkillLore: skills.Lore, content.SkillLuck: skills.Luck,
+	switch skill {
+	case content.SkillSpeed:
+		return skills.Speed, nil
+	case content.SkillSneak:
+		return skills.Sneak, nil
+	case content.SkillFight:
+		return skills.Fight, nil
+	case content.SkillWill:
+		return skills.Will, nil
+	case content.SkillLore:
+		return skills.Lore, nil
+	default:
+		return skills.Luck, nil
 	}
-	value, ok := values[skill]
-	if !ok {
-		return 0, fmt.Errorf("unknown skill %q", skill)
-	}
-	return value, nil
 }
 
-// resolveCheck rolls the check for the investigator at index and applies the
-// branch the dice decide.
-func resolveCheck(loaded content.Content, dice Dice, game Game, index int, effect content.Effect) (Game, error) {
+// resolveCheck rolls the check for the investigator at index, whose sheet is
+// given, and applies the branch the dice decide.
+//
+// Rulebook: "Skill Checks" - the success or failure branch is applied to the
+// dice rolled.
+func resolveCheck(loaded content.Content, dice Dice, game Game, index int, sheet content.Investigator, effect content.Effect) (Game, error) {
 	if dice == nil {
 		return game, errors.New("applying effects: a check needs dice")
 	}
 	state := game.Investigators[index]
-	sheet, _ := loaded.Investigator(state.ID)
 	skill, err := skillValue(sheet, state, effect.Skill)
 	if err != nil {
 		return game, fmt.Errorf("applying effects: %w", err)

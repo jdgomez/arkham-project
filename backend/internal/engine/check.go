@@ -2,13 +2,6 @@ package engine
 
 import "github.com/jdgomez/arkham-project/backend/internal/content"
 
-// Dice is the source of die rolls. The engine takes it as a seam so rule tests
-// can state their dice explicitly (D17).
-type Dice interface {
-	// Roll returns one six-sided die, from 1 to 6.
-	Roll() int
-}
-
 // successFace is the lowest face that counts as a success (5 or 6).
 const successFace = 5
 
