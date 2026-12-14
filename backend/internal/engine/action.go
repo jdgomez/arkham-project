@@ -92,7 +92,7 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 	case ActionMove:
 		return moveActive(game, action), nil
 	case ActionEndMovement:
-		return endMovementOf(game), nil
+		return endMovementOf(loaded, game)
 	case ActionDone:
 		return finishUpkeepOf(game), nil
 	default:
