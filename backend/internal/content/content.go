@@ -128,6 +128,11 @@ func (c Content) Areas() []Area {
 	return areas
 }
 
+// IsStreet says whether the id is one of the streets.
+func (c Content) IsStreet(id string) bool {
+	return slices.ContainsFunc(c.Streets, func(a Area) bool { return a.ID == id })
+}
+
 // Investigator returns the investigator with the id, and whether it exists.
 func (c Content) Investigator(id string) (Investigator, bool) {
 	investigator, ok := c.investigators[id]

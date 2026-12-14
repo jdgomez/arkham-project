@@ -66,3 +66,27 @@ func TestResolveEntryReportsAPendingEffect(t *testing.T) {
 		t.Errorf("events = %v, want %q", viewOf(t, got).Events, want)
 	}
 }
+
+// Rulebook: "Arkham Encounters" - an investigator in the streets has no
+// encounter; the engine skips them and tells the player.
+func TestArkhamEncountersSkipsAnInvestigatorInTheStreets(t *testing.T) {
+	loaded := loadContent(t)
+	game := movementGame(t, 0)
+	game.Investigators[0].Location = "miskatonic-u-streets"
+
+	game, err := engine.Apply(loaded, game, engine.Action{Type: "End movement"})
+	if err != nil {
+		t.Fatalf("Mandy ends movement: %v", err)
+	}
+	game, err = engine.Apply(loaded, game, engine.Action{Type: "End movement"})
+	if err != nil {
+		t.Fatalf("Michael ends movement: %v", err)
+	}
+
+	if game.Phase != "Arkham Encounters" || game.Active != "michael-mcglen" {
+		t.Errorf("phase %q, active %q; want Arkham Encounters, Michael", game.Phase, game.Active)
+	}
+	if view := viewOf(t, game); !slices.Contains(view.Events, "Mandy Thompson: skipped (no actions)") {
+		t.Errorf("events = %q, want Mandy's skip", view.Events)
+	}
+}

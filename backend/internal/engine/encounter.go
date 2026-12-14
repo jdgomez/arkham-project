@@ -48,3 +48,30 @@ func applyChange(state *InvestigatorState, sheet content.Investigator, stat stri
 		state.Sanity = min(state.Sanity+amount, sheet.Sanity)
 	}
 }
+
+// skipStreets hands Arkham Encounters over, with an event each, past the
+// investigators standing in a street; when none is left, the phase ends.
+//
+// Rulebook: "Arkham Encounters" - only investigators in a location have an
+// encounter.
+func skipStreets(loaded content.Content, game Game) (Game, error) {
+	for game.Phase == PhaseArkhamEncounters {
+		active, ok := game.investigator(game.Active)
+		if !ok || !loaded.IsStreet(active.Location) {
+			return game, nil
+		}
+		game.Events = append(slices.Clone(game.Events), investigatorName(loaded, game.Active)+": skipped (no actions)")
+		var err error
+		if game, err = done(game); err != nil {
+			return game, err
+		}
+	}
+	return game, nil
+}
+
+func investigatorName(loaded content.Content, id string) string {
+	if sheet, ok := loaded.Investigator(id); ok {
+		return sheet.Name
+	}
+	return id
+}

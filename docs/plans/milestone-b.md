@@ -87,7 +87,7 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
   - [x] Given the content validation test, then it lists every pending effect (seam: content loading)
   - [x] Given an entry with "gain 1 clue" / "lose 1 Stamina" / "gain $2" / "lose 1 Sanity", when resolved, then the investigator's value changes accordingly, and Stamina and Sanity never go above their maximum (seam: engine, table)
   - [x] Given an entry with a pending effect, when resolved, then the state is unchanged by it and the view has the event "effect not implemented yet: <text>" (seam: engine)
-  - [ ] Given an investigator in a street during Arkham Encounters, then the engine skips them and the view has "<name>: skipped (no actions)" (seam: engine)
+  - [x] Given an investigator in a street during Arkham Encounters, then the engine skips them and the view has "<name>: skipped (no actions)" (seam: engine)
   - [ ] Given the demo seed, when both investigators have their encounter on turns 1 and 2, then the drawn cards are the same on every run, and each card is back in its deck afterwards (seam: engine, scenario)
   - [ ] Given the app in Arkham Encounters, then the player sees each investigator's encounter text, the applied changes and the recent events (seam: E2E)
 

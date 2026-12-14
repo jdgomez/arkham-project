@@ -133,15 +133,22 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 	if !slices.Contains(AvailableActions(loaded, game), action) {
 		return game, ErrActionNotAvailable
 	}
+	var next Game
+	var err error
 	switch action.Type {
 	case ActionMoveSlider:
-		return moveSlider(game, action), nil
+		next = moveSlider(game, action)
 	case ActionMove:
-		return step(game, action), nil
+		next = step(game, action)
 	case ActionDone, ActionEndMovement:
-		return done(game)
+		next, err = done(game)
+	default:
+		next, err = endPhase(game)
 	}
-	return endPhase(game)
+	if err != nil {
+		return game, err
+	}
+	return skipStreets(loaded, next)
 }
 
 // moveSlider shifts the active investigator's slider pair one step and spends
