@@ -48,3 +48,18 @@ test('tells the slider Actions apart by slider and direction and sends the whole
   expect(screen.getByRole('button', { name: 'Done' })).toBeDefined();
   expect(onaction).toHaveBeenCalledExactlyOnceWith(shift);
 });
+
+test('names the area of a Move Action and sends the whole Action', async () => {
+  const onaction = vi.fn();
+  const moveToStreets = { type: 'Move', to: 'miskatonic-u-streets' } as const;
+  render(ActionList, {
+    actions: [moveToStreets, { type: 'End movement' }],
+    areaNames: { 'miskatonic-u-streets': 'Miskatonic U. Streets' },
+    onaction,
+  });
+
+  await userEvent.click(screen.getByRole('button', { name: 'Move to Miskatonic U. Streets' }));
+
+  expect(screen.getByRole('button', { name: 'End movement' })).toBeDefined();
+  expect(onaction).toHaveBeenCalledExactlyOnceWith(moveToStreets);
+});

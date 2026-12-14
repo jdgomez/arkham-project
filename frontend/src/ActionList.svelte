@@ -5,7 +5,13 @@
     actions,
     onaction,
     disabled = false,
-  }: { actions: Action[]; onaction: (action: Action) => void; disabled?: boolean } = $props();
+    areaNames = {},
+  }: {
+    actions: Action[];
+    onaction: (action: Action) => void;
+    disabled?: boolean;
+    areaNames?: Record<string, string>;
+  } = $props();
 
   const sliderNames: Record<string, string> = {
     'speed-sneak': 'Speed/Sneak',
@@ -13,10 +19,15 @@
     'lore-luck': 'Lore/Luck',
   };
 
-  const labelOf = (action: Action) =>
-    action.type === 'Shift slider'
-      ? `Shift ${sliderNames[action.slider ?? ''] ?? action.slider} ${action.direction}`
-      : action.type;
+  function labelOf(action: Action): string {
+    if (action.type === 'Shift slider') {
+      return `Shift ${sliderNames[action.slider ?? ''] ?? action.slider} ${action.direction}`;
+    }
+    if (action.type === 'Move') {
+      return `Move to ${areaNames[action.to ?? ''] ?? action.to}`;
+    }
+    return action.type;
+  }
 </script>
 
 {#each actions as action (JSON.stringify(action))}

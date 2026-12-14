@@ -48,7 +48,7 @@ func NewHandler(store Games, loaded content.Content) http.Handler {
 		}
 		var view engine.PlayerView
 		_, err := store.Update(r.PathValue("id"), func(game engine.Game) (engine.Game, error) {
-			next, err := engine.Apply(game, action)
+			next, err := engine.Apply(loaded, game, action)
 			if err != nil {
 				return game, err
 			}

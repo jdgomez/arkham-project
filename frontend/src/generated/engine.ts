@@ -22,6 +22,14 @@ export const ActionShiftSlider: ActionType = "Shift slider";
  */
 export const ActionDone: ActionType = "Done";
 /**
+ * ActionMove moves the active investigator to a connected area during Movement.
+ */
+export const ActionMove: ActionType = "Move";
+/**
+ * ActionEndMovement closes the active investigator's part of Movement.
+ */
+export const ActionEndMovement: ActionType = "End movement";
+/**
  * Slider names a slider pair of an investigator sheet.
  */
 export const SliderSpeedSneak = "speed-sneak";
@@ -48,6 +56,7 @@ export interface Action {
   type: ActionType;
   slider?: Slider;
   direction?: Direction;
+  to?: string;
 }
 
 //////////
@@ -106,6 +115,7 @@ export interface InvestigatorState {
   sliders: SliderSettings;
   focus: number /* int */;
   focusSpent: number /* int */;
+  movesSpent: number /* int */;
 }
 /**
  * SliderSettings is the position of each slider pair, counted from 0 (the first
@@ -136,6 +146,7 @@ export interface InvestigatorView {
   money: number /* int */;
   clues: number /* int */;
   focusLeft: number /* int */;
+  movesLeft: number /* int */;
 }
 /**
  * Skills are the six skill values an investigator has at their current slider

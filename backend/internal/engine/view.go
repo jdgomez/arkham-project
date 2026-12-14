@@ -20,6 +20,7 @@ type InvestigatorView struct {
 	Money      int    `json:"money"`
 	Clues      int    `json:"clues"`
 	FocusLeft  int    `json:"focusLeft"`
+	MovesLeft  int    `json:"movesLeft"`
 }
 
 // Skills are the six skill values an investigator has at their current slider
@@ -66,7 +67,7 @@ func ViewOf(loaded content.Content, game Game) (PlayerView, error) {
 		AncientOne:       ancientOne,
 		FirstPlayer:      game.FirstPlayer,
 		Active:           game.Active,
-		AvailableActions: AvailableActions(game),
+		AvailableActions: AvailableActions(loaded, game),
 	}, nil
 }
 
@@ -81,6 +82,10 @@ func investigatorsOf(loaded content.Content, game Game) ([]InvestigatorView, err
 		if err != nil {
 			return nil, fmt.Errorf("composing view: investigator %q: %w", state.ID, err)
 		}
+		movesLeft, err := movesLeftInMovement(loaded, game, state)
+		if err != nil {
+			return nil, fmt.Errorf("composing view: %w", err)
+		}
 		investigators = append(investigators, InvestigatorView{
 			ID: state.ID, Name: investigator.Name, Location: state.Location,
 			Sanity: state.Sanity, MaxSanity: investigator.Sanity,
@@ -89,6 +94,7 @@ func investigatorsOf(loaded content.Content, game Game) ([]InvestigatorView, err
 			Skills: skills,
 			Money:  state.Money, Clues: state.Clues,
 			FocusLeft: state.Focus - state.FocusSpent,
+			MovesLeft: movesLeft,
 		})
 	}
 	return investigators, nil
@@ -111,4 +117,13 @@ func skillsAt(sheet content.Sliders, at SliderSettings) (Skills, error) {
 		Fight: fightWill[0], Will: fightWill[1],
 		Lore: loreLuck[0], Luck: loreLuck[1],
 	}, nil
+}
+
+// movesLeftInMovement is the movement points the investigator has left; it is
+// 0 outside Movement, when no points can be spent.
+func movesLeftInMovement(loaded content.Content, game Game, state InvestigatorState) (int, error) {
+	if game.Phase != PhaseMovement {
+		return 0, nil
+	}
+	return movesLeft(loaded, state)
 }

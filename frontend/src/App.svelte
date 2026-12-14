@@ -36,7 +36,11 @@
   <h1>Turn {view.turn} - {view.phase}</h1>
   <p>Ancient One: {view.ancientOne.name}</p>
   {#if view.active}
-    <p>Active investigator: {view.investigators.find((i) => i.id === view?.active)?.name}</p>
+    {@const active = view.investigators.find((i) => i.id === view?.active)}
+    <p>Active investigator: {active?.name}</p>
+    {#if view.phase === 'Movement'}
+      <p>Movement points left: {active?.movesLeft}</p>
+    {/if}
   {/if}
   <Board board={view.board} investigators={view.investigators} />
   <Investigators
@@ -44,7 +48,12 @@
     board={view.board}
     firstPlayer={view.firstPlayer}
   />
-  <ActionList actions={view.availableActions} onaction={act} disabled={pending} />
+  <ActionList
+    actions={view.availableActions}
+    areaNames={Object.fromEntries(view.board.map((area) => [area.id, area.name]))}
+    onaction={act}
+    disabled={pending}
+  />
 {:else if !error}
   <p>Loading...</p>
 {/if}

@@ -1,0 +1,84 @@
+package engine
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/jdgomez/arkham-project/backend/internal/content"
+)
+
+// movesLeft is how many movement points the investigator has left: their
+// current Speed minus the points spent. It fails if the content does not know
+// the investigator or their sliders are outside the sheet.
+//
+// Rulebook: "Movement Phase" - an investigator may move up to their Speed.
+func movesLeft(loaded content.Content, state InvestigatorState) (int, error) {
+	sheet, ok := loaded.Investigator(state.ID)
+	if !ok {
+		return 0, fmt.Errorf("investigator %q does not exist", state.ID)
+	}
+	skills, err := skillsAt(sheet.Sliders, state.Sliders)
+	if err != nil {
+		return 0, fmt.Errorf("investigator %q: %w", state.ID, err)
+	}
+	return max(skills.Speed-state.MovesSpent, 0), nil
+}
+
+// movementActions lists what the active investigator can do in Movement: move
+// to any area connected to theirs while they have points left, or end their
+// movement.
+//
+// Rulebook: "Movement Phase" - moving to a connected area costs one point.
+func movementActions(loaded content.Content, game Game) []Action {
+	var actions []Action
+	active, ok := stateOf(game, game.Active)
+	// ViewOf rejects content errors before the actions are listed, so here an
+	// error only means the investigator has no moves to offer.
+	if left, err := movesLeft(loaded, active); ok && err == nil && left > 0 {
+		for _, area := range loaded.Areas() {
+			if area.ID == active.Location {
+				for _, connection := range area.Connections {
+					actions = append(actions, Action{Type: ActionMove, To: connection})
+				}
+			}
+		}
+	}
+	return append(actions, Action{Type: ActionEndMovement})
+}
+
+// moveActive moves the active investigator to the area of the Action and
+// spends one movement point. The Action must be available.
+func moveActive(game Game, action Action) Game {
+	game.Investigators = slices.Clone(game.Investigators)
+	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == game.Active })
+	game.Investigators[index].Location = action.To
+	game.Investigators[index].MovesSpent++
+	return game
+}
+
+// endMovementOf hands Movement to the next investigator in player order, or
+// moves on to Arkham Encounters after the last one. Unused points are lost.
+//
+// Rulebook: "Turn Sequence" - each phase is resolved investigator by
+// investigator, in player order starting with the first player.
+func endMovementOf(game Game) Game {
+	next := nextInvestigator(game, game.Active)
+	if next == game.FirstPlayer {
+		game.Phase = PhaseArkhamEncounters
+		game.Active = ""
+		return game
+	}
+	game.Active = next
+	return game
+}
+
+// beginMovement makes the first player the active investigator with all their
+// movement points.
+func beginMovement(game Game) Game {
+	game.Investigators = slices.Clone(game.Investigators)
+	for i := range game.Investigators {
+		game.Investigators[i].MovesSpent = 0
+	}
+	game.Active = game.FirstPlayer
+	return game
+}

@@ -41,6 +41,7 @@ type InvestigatorState struct {
 	Sliders    SliderSettings `json:"sliders"`
 	Focus      int            `json:"focus"`
 	FocusSpent int            `json:"focusSpent"`
+	MovesSpent int            `json:"movesSpent"`
 }
 
 // SliderSettings is the position of each slider pair, counted from 0 (the first

@@ -57,8 +57,7 @@ func finishUpkeepOf(game Game) Game {
 	next := nextInvestigator(game, game.Active)
 	if next == game.FirstPlayer {
 		game.Phase = PhaseMovement
-		game.Active = ""
-		return game
+		return beginMovement(game)
 	}
 	game.Active = next
 	return game

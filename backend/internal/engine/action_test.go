@@ -44,7 +44,7 @@ func TestEndPhaseMovesToTheNextPhase(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := engine.Apply(test.start, engine.Action{Type: "End phase"})
+			got, err := engine.Apply(loadContent(t), test.start, engine.Action{Type: "End phase"})
 
 			if err != nil {
 				t.Fatalf("Apply returned error: %v", err)
@@ -69,7 +69,7 @@ func TestApplyRejectsAnActionThatIsNotAvailable(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			start := demoGame(t)
 
-			got, err := engine.Apply(start, test.action)
+			got, err := engine.Apply(loadContent(t), start, test.action)
 
 			if !errors.Is(err, engine.ErrActionNotAvailable) {
 				t.Errorf("error = %v, want ErrActionNotAvailable", err)
@@ -84,7 +84,7 @@ func TestApplyRejectsAnActionThatIsNotAvailable(t *testing.T) {
 func TestApplyFailsOnAPhaseThatDoesNotExist(t *testing.T) {
 	start := engine.Game{Turn: 1, Phase: "Teatime"}
 
-	got, err := engine.Apply(start, engine.Action{Type: "End phase"})
+	got, err := engine.Apply(loadContent(t), start, engine.Action{Type: "End phase"})
 
 	if err == nil || errors.Is(err, engine.ErrActionNotAvailable) {
 		t.Errorf("error = %v, want an error about the unknown phase", err)
@@ -111,7 +111,7 @@ func TestAvailableActions(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := engine.AvailableActions(test.game)
+			got := engine.AvailableActions(loadContent(t), test.game)
 
 			if !slices.Equal(got, test.want) {
 				t.Errorf("available actions = %+v, want %+v", got, test.want)
