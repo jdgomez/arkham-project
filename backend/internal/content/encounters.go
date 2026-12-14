@@ -108,6 +108,11 @@ func (c Content) WithEncounters(districtOf map[string]string, cards []EncounterC
 			return Content{}, err
 		}
 	}
+	for _, district := range slices.Sorted(maps.Keys(districts)) {
+		if !slices.ContainsFunc(cards, func(card EncounterCard) bool { return card.District == district }) {
+			return Content{}, fmt.Errorf("encounter cards: district %q has locations but no encounter deck", district)
+		}
+	}
 	c.encounters = slices.Clone(cards)
 	c.districtOf = maps.Clone(districtOf)
 	return c, nil

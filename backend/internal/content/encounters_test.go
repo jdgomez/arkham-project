@@ -219,3 +219,18 @@ func TestWithEncountersAcceptsACheckAndListsThePendingEffectInsideItsBranches(t 
 		t.Errorf("pending effects = %v, want %v", got, want)
 	}
 }
+
+func TestWithEncountersFailsOnADistrictWithLocationsButNoEncounterDeck(t *testing.T) {
+	loaded := loadedWithLocations(t)
+	// Only the university has cards; the waterfront has the docks but no deck.
+	cards := validCards()[:1]
+
+	_, err := loaded.WithEncounters(districtOf, cards)
+
+	if err == nil {
+		t.Fatalf("WithEncounters returned no error, want one naming the district %q", "waterfront")
+	}
+	if !strings.Contains(err.Error(), "waterfront") {
+		t.Errorf("error = %q, want it to mention %q", err, "waterfront")
+	}
+}
