@@ -12,7 +12,6 @@ export const test = base.extend<{ baseURL: string; contentOverride: string | und
   // A directory with content to serve instead of the repository's `content/`.
   contentOverride: [undefined, { option: true }],
   // Playwright requires the fixtures argument to be an object pattern, even when empty.
-  // eslint-disable-next-line no-empty-pattern
   baseURL: async ({ contentOverride }, use) => {
     const server = spawn(
       binary,
