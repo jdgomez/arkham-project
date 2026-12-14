@@ -39,7 +39,12 @@
             passengers. Make a Speed (-1) check to throw it far from you. If you fail, you scream
             and collapse on the ground, losing 1 Sanity.
           effects:
-            - {type: pending, text: "Speed (-1) check. Fail: you lose 1 Sanity."}
+            - type: check
+              skill: speed
+              modifier: -1
+              required: 1
+              fail:
+                - {type: lose, stat: sanity, amount: 1}
         - location: the-unnamable
           text: >-
             You see a flash of light in a crack. If you reach in, you must make a Luck (-1) check.

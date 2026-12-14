@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -118,7 +119,7 @@ func TestEncountersWithTheDemoSeedDrawTheSameCardsAndReturnThem(t *testing.T) {
 	}
 	want := []string{
 		"Mandy Thompson draws miskatonic-u-1", "Michael McGlen draws merchant-district-2",
-		"Michael McGlen draws merchant-district-5", "Mandy Thompson draws miskatonic-u-5",
+		"Michael McGlen draws merchant-district-3", "Mandy Thompson draws miskatonic-u-4",
 	}
 	for i, draw := range drawnCards(first) {
 		if !strings.HasPrefix(draw, want[i]+":") {
@@ -132,5 +133,21 @@ func TestEncountersWithTheDemoSeedDrawTheSameCardsAndReturnThem(t *testing.T) {
 		if len(deck) != 5 {
 			t.Errorf("deck of %s has %d cards, want 5: %v", district, len(deck), deck)
 		}
+	}
+}
+
+// Rulebook: "Skill Checks" - with the demo seed, Michael's encounter at the
+// River Docks (merchant-district-2: Speed (-1) check) rolls the same dice on
+// every run.
+func TestSkillCheckWithTheDemoSeedRollsTheSameDice(t *testing.T) {
+	first := play(t, encounterTurns(1)...)
+	second := play(t, encounterTurns(1)...)
+
+	if first.LastRoll == nil || !reflect.DeepEqual(first.LastRoll, second.LastRoll) {
+		t.Fatalf("last roll = %+v and %+v, want the same roll twice", first.LastRoll, second.LastRoll)
+	}
+	want := engine.LastRoll{Skill: "speed", Dice: []int{6}, Successes: 1, Passed: true}
+	if !reflect.DeepEqual(*first.LastRoll, want) {
+		t.Errorf("last roll = %+v, want %+v", *first.LastRoll, want)
 	}
 }

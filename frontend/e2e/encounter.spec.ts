@@ -22,7 +22,6 @@ test('the player sees each investigator encounter, its text and the recent event
   await expect(
     events.getByText(/^Michael McGlen draws merchant-district-2: You notice a piece of wood/),
   ).toBeVisible();
-  await expect(events.getByText(/^effect not implemented yet: Speed \(-1\) check/)).toBeVisible();
   await expect(
     page.getByRole('heading', { name: 'Turn 1 - Other World Encounters' }),
   ).toBeVisible();
