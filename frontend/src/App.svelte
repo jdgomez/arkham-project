@@ -41,7 +41,12 @@
     investigators={view.investigators}
     firstPlayer={view.firstPlayer}
   />
-  <ActionList actions={view.availableActions} onaction={act} disabled={pending} />
+  <ActionList
+    actions={view.availableActions}
+    board={view.board}
+    onaction={act}
+    disabled={pending}
+  />
 {:else if !error}
   <p>Loading...</p>
 {/if}

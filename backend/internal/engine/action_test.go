@@ -17,11 +17,6 @@ func TestEndPhaseMovesToTheNextPhase(t *testing.T) {
 		want  engine.Game
 	}{
 		{
-			name:  "Movement goes to Arkham Encounters",
-			start: engine.Game{Turn: 1, Phase: "Movement"},
-			want:  engine.Game{Turn: 1, Phase: "Arkham Encounters"},
-		},
-		{
 			name:  "Arkham Encounters goes to Other World Encounters",
 			start: engine.Game{Turn: 1, Phase: "Arkham Encounters"},
 			want:  engine.Game{Turn: 1, Phase: "Other World Encounters"},
@@ -39,7 +34,7 @@ func TestEndPhaseMovesToTheNextPhase(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := engine.Apply(test.start, engine.Action{Type: "End phase"})
+			got, err := engine.Apply(loadContent(t), test.start, engine.Action{Type: "End phase"})
 
 			if err != nil {
 				t.Fatalf("Apply returned error: %v", err)
@@ -64,7 +59,7 @@ func TestApplyRejectsAnActionThatIsNotAvailable(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			start := demoGame(t)
 
-			got, err := engine.Apply(start, test.action)
+			got, err := engine.Apply(loadContent(t), start, test.action)
 
 			if !errors.Is(err, engine.ErrActionNotAvailable) {
 				t.Errorf("error = %v, want ErrActionNotAvailable", err)
@@ -79,7 +74,7 @@ func TestApplyRejectsAnActionThatIsNotAvailable(t *testing.T) {
 func TestApplyFailsOnAPhaseThatDoesNotExist(t *testing.T) {
 	start := engine.Game{Turn: 1, Phase: "Teatime"}
 
-	got, err := engine.Apply(start, engine.Action{Type: "End phase"})
+	got, err := engine.Apply(loadContent(t), start, engine.Action{Type: "End phase"})
 
 	if err == nil || errors.Is(err, engine.ErrActionNotAvailable) {
 		t.Errorf("error = %v, want an error about the unknown phase", err)
@@ -95,12 +90,12 @@ func TestAvailableActions(t *testing.T) {
 		game engine.Game
 		want []engine.Action
 	}{
-		{"Movement of the demo game", engine.Game{Turn: 1, Phase: "Movement"}, []engine.Action{{Type: "End phase"}}},
+		{"Arkham Encounters of the demo game", engine.Game{Turn: 1, Phase: "Arkham Encounters"}, []engine.Action{{Type: "End phase"}}},
 		{"Mythos of a later turn", engine.Game{Turn: 7, Phase: "Mythos"}, []engine.Action{{Type: "End phase"}}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := engine.AvailableActions(test.game)
+			got := engine.AvailableActions(loadContent(t), test.game)
 
 			if !slices.Equal(got, test.want) {
 				t.Errorf("available actions = %+v, want %+v", got, test.want)
@@ -127,7 +122,7 @@ func TestUpkeepSliderStepsCostFocus(t *testing.T) {
 	game := upkeepGame(t)
 	first := moveSlider(engine.SliderSpeedSneak, engine.Right)
 
-	game, err := engine.Apply(game, first)
+	game, err := engine.Apply(loadContent(t), game, first)
 	if err != nil {
 		t.Fatalf("first step: %v", err)
 	}
@@ -135,16 +130,16 @@ func TestUpkeepSliderStepsCostFocus(t *testing.T) {
 	if mandy.Sliders.SpeedSneak != 1 || game.FocusSpent != 1 {
 		t.Errorf("after one step: slider %d, spent %d; want 1, 1", mandy.Sliders.SpeedSneak, game.FocusSpent)
 	}
-	if !slices.Contains(engine.AvailableActions(game), first) {
-		t.Errorf("with 1 Focus left, slider Actions should remain: %+v", engine.AvailableActions(game))
+	if !slices.Contains(engine.AvailableActions(loadContent(t), game), first) {
+		t.Errorf("with 1 Focus left, slider Actions should remain: %+v", engine.AvailableActions(loadContent(t), game))
 	}
 
-	game, err = engine.Apply(game, moveSlider(engine.SliderLoreLuck, engine.Right))
+	game, err = engine.Apply(loadContent(t), game, moveSlider(engine.SliderLoreLuck, engine.Right))
 	if err != nil {
 		t.Fatalf("second step: %v", err)
 	}
 	want := []engine.Action{{Type: "Done"}}
-	if got := engine.AvailableActions(game); !slices.Equal(got, want) {
+	if got := engine.AvailableActions(loadContent(t), game); !slices.Equal(got, want) {
 		t.Errorf("with no Focus left, actions = %+v, want %+v", got, want)
 	}
 }
@@ -165,7 +160,7 @@ func TestUpkeepSlidersStopAtTheirEnds(t *testing.T) {
 			game := upkeepGame(t)
 			game.Investigators[0].Sliders.FightWill = test.position
 
-			actions := engine.AvailableActions(game)
+			actions := engine.AvailableActions(loadContent(t), game)
 
 			if test.missing != "" && slices.Contains(actions, moveSlider(engine.SliderFightWill, test.missing)) {
 				t.Errorf("moving %s should not be available at position %d", test.missing, test.position)
@@ -180,7 +175,7 @@ func TestUpkeepSlidersStopAtTheirEnds(t *testing.T) {
 func TestUpkeepDoneHandsOverThenMovesOn(t *testing.T) {
 	game := upkeepGame(t)
 
-	game, err := engine.Apply(game, engine.Action{Type: "Done"})
+	game, err := engine.Apply(loadContent(t), game, engine.Action{Type: "Done"})
 	if err != nil {
 		t.Fatalf("Mandy Done: %v", err)
 	}
@@ -188,11 +183,96 @@ func TestUpkeepDoneHandsOverThenMovesOn(t *testing.T) {
 		t.Errorf("after Mandy: %q, active %q, spent %d; want Upkeep, Michael, 0", game.Phase, game.Active, game.FocusSpent)
 	}
 
-	game, err = engine.Apply(game, engine.Action{Type: "Done"})
+	game, err = engine.Apply(loadContent(t), game, engine.Action{Type: "Done"})
 	if err != nil {
 		t.Fatalf("Michael Done: %v", err)
 	}
 	if game.Phase != "Movement" || game.Active != "mandy-thompson" {
 		t.Errorf("after Michael: %q, active %q; want Movement, Mandy", game.Phase, game.Active)
+	}
+}
+
+// movementGame is the demo game in Movement with Mandy at the Library and the
+// given Speed slider position (0 gives Speed 1, 1 gives Speed 2).
+func movementGame(t *testing.T, speedPosition int) engine.Game {
+	t.Helper()
+	game := demoGame(t)
+	game.Phase = "Movement"
+	game.Investigators[0].Sliders.SpeedSneak = speedPosition
+	return game
+}
+
+func move(to string) engine.Action { return engine.Action{Type: "Move", To: to} }
+
+// Rulebook: "Movement" - an investigator moves along connections, up to as
+// many areas as their Speed.
+func TestMovementOffersTheConnectedAreasAndEndMovement(t *testing.T) {
+	game := movementGame(t, 1)
+
+	got := engine.AvailableActions(loadContent(t), game)
+
+	want := []engine.Action{move("miskatonic-u-streets"), {Type: "End movement"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("available actions = %+v, want %+v", got, want)
+	}
+}
+
+func TestMovementSpendsSpeedStepByStep(t *testing.T) {
+	loaded := loadContent(t)
+	game := movementGame(t, 1)
+
+	game, err := engine.Apply(loaded, game, move("miskatonic-u-streets"))
+	if err != nil {
+		t.Fatalf("first step: %v", err)
+	}
+	game, err = engine.Apply(loaded, game, move("merchant-district-streets"))
+	if err != nil {
+		t.Fatalf("second step: %v", err)
+	}
+
+	if got := game.Investigators[0].Location; got != "merchant-district-streets" {
+		t.Errorf("Mandy is at %q, want merchant-district-streets", got)
+	}
+	want := []engine.Action{{Type: "End movement"}}
+	if got := engine.AvailableActions(loaded, game); !slices.Equal(got, want) {
+		t.Errorf("with 0 points left, actions = %+v, want %+v", got, want)
+	}
+}
+
+func TestMovementRejectsAnAreaThatIsNotConnected(t *testing.T) {
+	game := movementGame(t, 1)
+
+	got, err := engine.Apply(loadContent(t), game, move("river-docks"))
+
+	if !errors.Is(err, engine.ErrActionNotAvailable) {
+		t.Errorf("error = %v, want ErrActionNotAvailable", err)
+	}
+	if !reflect.DeepEqual(got, game) {
+		t.Errorf("game = %+v, want it unchanged: %+v", got, game)
+	}
+}
+
+func TestEndMovementHandsOverThenMovesOn(t *testing.T) {
+	loaded := loadContent(t)
+	game := movementGame(t, 0)
+
+	game, err := engine.Apply(loaded, game, engine.Action{Type: "End movement"})
+	if err != nil {
+		t.Fatalf("Mandy ends movement: %v", err)
+	}
+	if game.Phase != "Movement" || game.Active != "michael-mcglen" || game.MovementSpent != 0 {
+		t.Errorf("after Mandy: %q, active %q; want Movement, Michael", game.Phase, game.Active)
+	}
+	// Michael starts at River Docks with Speed 2: two steps are allowed.
+	if got := engine.AvailableActions(loaded, game); !slices.Contains(got, move("merchant-district-streets")) {
+		t.Errorf("Michael's actions = %+v, want a move to merchant-district-streets", got)
+	}
+
+	game, err = engine.Apply(loaded, game, engine.Action{Type: "End movement"})
+	if err != nil {
+		t.Fatalf("Michael ends movement: %v", err)
+	}
+	if game.Phase != "Arkham Encounters" {
+		t.Errorf("after Michael: %q, want Arkham Encounters", game.Phase)
 	}
 }

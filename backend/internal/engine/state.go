@@ -32,6 +32,9 @@ type Game struct {
 	Active string `json:"active"`
 	// FocusSpent is the Focus the active investigator has spent this Upkeep.
 	FocusSpent int `json:"focusSpent"`
+	// MovementSpent is the movement points the active investigator has spent
+	// this Movement.
+	MovementSpent int `json:"movementSpent"`
 }
 
 // InvestigatorState is what changes about an investigator during play. The

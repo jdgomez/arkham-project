@@ -42,3 +42,10 @@ test('a slider Action is labeled with the pair and the direction', () => {
 
   expect(screen.getByRole('button', { name: 'Move Fight/Will right' })).toBeTruthy();
 });
+
+test('labels a move with the name of the area it goes to', () => {
+  const board = [{ id: 'library', name: 'Library', connections: [] }];
+  render(ActionList, { actions: [{ type: 'Move', to: 'library' }], board, onaction: vi.fn() });
+
+  expect(screen.getByRole('button', { name: 'Move to Library' })).toBeTruthy();
+});

@@ -12,7 +12,7 @@ func play(t *testing.T, actions ...engine.Action) engine.Game {
 	game := demoGame(t)
 	for i, action := range actions {
 		var err error
-		game, err = engine.Apply(game, action)
+		game, err = engine.Apply(loadContent(t), game, action)
 		if err != nil {
 			t.Fatalf("action %d (%q): %v", i+1, action.Type, err)
 		}
@@ -21,13 +21,14 @@ func play(t *testing.T, actions ...engine.Action) engine.Game {
 }
 
 // wholeTurns ends each phase of the given turns: both investigators are Done
-// in Upkeep and the other phases end with "End phase". Movement and Arkham
-// Encounters still end with "End phase" until their slices land.
+// in Upkeep, both end movement, and the other phases end with "End phase".
+// Arkham Encounters still ends with "End phase" until its slice lands.
 func wholeTurns(count int) []engine.Action {
 	var actions []engine.Action
 	for range count {
 		actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"})
-		for range 4 {
+		actions = append(actions, engine.Action{Type: "End movement"}, engine.Action{Type: "End movement"})
+		for range 3 {
 			actions = append(actions, engine.Action{Type: "End phase"})
 		}
 	}

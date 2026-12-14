@@ -70,11 +70,11 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Class:** behavior
 - **Blocked by:** S2
 - **Acceptance criteria:**
-  - [ ] Given Mandy active at the Library with Speed 2, then the move Actions are exactly the areas connected to the Library, plus "End movement" (seam: engine)
-  - [ ] Given Mandy at the Library with Speed 2, when she moves to Miskatonic U. Streets and then to Merchant District Streets, then she is there with 0 points and only "End movement" is available (seam: engine)
-  - [ ] Given a move to an area not connected to the current one, then the Action is rejected and the state is unchanged (seam: engine)
-  - [ ] Given Movement, when Mandy ends movement, then Michael is active with his own Speed; when he ends movement, then the phase is Arkham Encounters (seam: engine)
-  - [ ] Given the app in Movement, when the player moves Mandy one step and ends both movements, then they see Mandy in the new area and "Turn 1 - Arkham Encounters" (seam: E2E)
+  - [x] Given Mandy active at the Library with Speed 2, then the move Actions are exactly the areas connected to the Library, plus "End movement" (seam: engine)
+  - [x] Given Mandy at the Library with Speed 2, when she moves to Miskatonic U. Streets and then to Merchant District Streets, then she is there with 0 points and only "End movement" is available (seam: engine)
+  - [x] Given a move to an area not connected to the current one, then the Action is rejected and the state is unchanged (seam: engine)
+  - [x] Given Movement, when Mandy ends movement, then Michael is active with his own Speed; when he ends movement, then the phase is Arkham Encounters (seam: engine)
+  - [x] Given the app in Movement, when the player moves Mandy one step and ends both movements, then they see Mandy in the new area and "Turn 1 - Arkham Encounters" (seam: E2E)
 
 ### S4: A basic Arkham encounter
 

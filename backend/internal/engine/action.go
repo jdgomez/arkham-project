@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/jdgomez/arkham-project/backend/internal/content"
 )
 
 // ActionType says what an Action does.
@@ -20,6 +22,8 @@ type Action struct {
 	// and which way.
 	Slider    Slider    `json:"slider,omitempty"`
 	Direction Direction `json:"direction,omitempty"`
+	// To is the id of the area a "Move" Action goes to.
+	To string `json:"to,omitempty"`
 }
 
 // Slider names a slider pair of an investigator sheet.
@@ -48,6 +52,13 @@ const ActionMoveSlider ActionType = "Move slider"
 // ActionDone closes the active investigator's part of a phase.
 const ActionDone ActionType = "Done"
 
+// ActionMove moves the active investigator to a connected area during
+// Movement.
+const ActionMove ActionType = "Move"
+
+// ActionEndMovement closes the active investigator's Movement.
+const ActionEndMovement ActionType = "End movement"
+
 // ErrActionNotAvailable is returned when an Action is not among the Available
 // Actions of the game.
 var ErrActionNotAvailable = errors.New("action not available")
@@ -64,9 +75,12 @@ var phaseOrder = []Phase{
 }
 
 // AvailableActions lists what the player can do in the game.
-func AvailableActions(game Game) []Action {
+func AvailableActions(loaded content.Content, game Game) []Action {
 	if game.Phase == PhaseUpkeep {
 		return upkeepActions(game)
+	}
+	if game.Phase == PhaseMovement {
+		return movementActions(loaded, game)
 	}
 	return []Action{{Type: ActionEndPhase}}
 }
@@ -93,15 +107,38 @@ func upkeepActions(game Game) []Action {
 	return append(actions, Action{Type: ActionDone})
 }
 
+// movementActions are the Actions of the active investigator: a step to each
+// connected area while movement points remain, and End movement.
+//
+// Rulebook: "Movement" - an investigator may move up to as many areas as their
+// Speed, along connections.
+func movementActions(loaded content.Content, game Game) []Action {
+	var actions []Action
+	active, ok := game.investigator(game.Active)
+	sheet, known := loaded.Investigator(game.Active)
+	if ok && known && game.MovementSpent < skillsOf(sheet.Sliders, active.Sliders).Speed {
+		for _, area := range loaded.Areas() {
+			if area.ID == active.Location {
+				for _, connection := range area.Connections {
+					actions = append(actions, Action{Type: ActionMove, To: connection})
+				}
+			}
+		}
+	}
+	return append(actions, Action{Type: ActionEndMovement})
+}
+
 // Apply returns the game after the Action. The given game is not changed.
-func Apply(game Game, action Action) (Game, error) {
-	if !slices.Contains(AvailableActions(game), action) {
+func Apply(loaded content.Content, game Game, action Action) (Game, error) {
+	if !slices.Contains(AvailableActions(loaded, game), action) {
 		return game, ErrActionNotAvailable
 	}
 	switch action.Type {
 	case ActionMoveSlider:
 		return moveSlider(game, action), nil
-	case ActionDone:
+	case ActionMove:
+		return step(game, action), nil
+	case ActionDone, ActionEndMovement:
 		return done(game)
 	}
 	return endPhase(game)
@@ -123,6 +160,16 @@ func moveSlider(game Game, action Action) Game {
 	return game
 }
 
+// step moves the active investigator to the area and spends one movement
+// point.
+func step(game Game, action Action) Game {
+	game.Investigators = slices.Clone(game.Investigators)
+	index := slices.IndexFunc(game.Investigators, func(i InvestigatorState) bool { return i.ID == game.Active })
+	game.Investigators[index].Location = action.To
+	game.MovementSpent++
+	return game
+}
+
 // done hands the phase to the next investigator in player order, or moves to
 // the next phase after the last one.
 //
@@ -136,6 +183,7 @@ func done(game Game) (Game, error) {
 	}
 	game.Active = order[next]
 	game.FocusSpent = 0
+	game.MovementSpent = 0
 	return game, nil
 }
 
@@ -169,5 +217,6 @@ func endPhase(game Game) (Game, error) {
 	game.Phase = phaseOrder[next]
 	game.Active = game.FirstPlayer
 	game.FocusSpent = 0
+	game.MovementSpent = 0
 	return game, nil
 }

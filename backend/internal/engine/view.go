@@ -62,7 +62,7 @@ func ViewOf(loaded content.Content, game Game) (PlayerView, error) {
 		Investigators:    investigators,
 		AncientOne:       ancientOne,
 		FirstPlayer:      game.FirstPlayer,
-		AvailableActions: AvailableActions(game),
+		AvailableActions: AvailableActions(loaded, game),
 	}, nil
 }
 

@@ -23,6 +23,10 @@ export interface Action {
    */
   slider?: Slider;
   direction?: Direction;
+  /**
+   * To is the id of the area a "Move" Action goes to.
+   */
+  to?: string;
 }
 /**
  * Slider names a slider pair of an investigator sheet.
@@ -55,6 +59,15 @@ export const ActionMoveSlider: ActionType = "Move slider";
  * ActionDone closes the active investigator's part of a phase.
  */
 export const ActionDone: ActionType = "Done";
+/**
+ * ActionMove moves the active investigator to a connected area during
+ * Movement.
+ */
+export const ActionMove: ActionType = "Move";
+/**
+ * ActionEndMovement closes the active investigator's Movement.
+ */
+export const ActionEndMovement: ActionType = "End movement";
 
 //////////
 // source: setup.go
@@ -108,6 +121,11 @@ export interface Game {
    * FocusSpent is the Focus the active investigator has spent this Upkeep.
    */
   focusSpent: number /* int */;
+  /**
+   * MovementSpent is the movement points the active investigator has spent
+   * this Movement.
+   */
+  movementSpent: number /* int */;
 }
 /**
  * InvestigatorState is what changes about an investigator during play. The

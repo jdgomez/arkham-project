@@ -136,7 +136,7 @@ func TestSimultaneousActionsAreAllApplied(t *testing.T) {
 	if err != nil {
 		t.Fatalf("setting up the demo game: %v", err)
 	}
-	game.Phase = engine.PhaseMovement
+	game.Phase = engine.PhaseOtherWorldEncounters
 	store.Put("demo", game)
 	server := api.NewHandler(store, loaded)
 
@@ -191,7 +191,7 @@ func TestPostThatCannotComposeTheViewFailsAndTheGameIsUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loading content: %v", err)
 	}
-	broken := engine.Game{Turn: 1, Phase: engine.PhaseMovement, AncientOne: "not-in-content"}
+	broken := engine.Game{Turn: 1, Phase: engine.PhaseMythos, AncientOne: "not-in-content"}
 	store := games.NewMemory()
 	store.Put("broken", broken)
 
