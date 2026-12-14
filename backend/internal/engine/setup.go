@@ -31,10 +31,12 @@ func NewGame(loaded content.Content, seed int64, ancientOne string) (Game, error
 			ID: investigator.ID, Location: investigator.StartingLocation,
 			Sanity: investigator.Sanity, Stamina: investigator.Stamina,
 			Money: investigator.Money, Clues: investigator.Clues,
+			Focus: investigator.Focus,
 		})
 	}
 	if len(game.Investigators) > 0 {
 		game.FirstPlayer = game.Investigators[0].ID
+		game.Active = game.FirstPlayer
 	}
 	return game, nil
 }

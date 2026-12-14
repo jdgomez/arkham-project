@@ -26,18 +26,21 @@ type Game struct {
 	Investigators []InvestigatorState `json:"investigators"`
 	AncientOne    string              `json:"ancientOne"`
 	FirstPlayer   string              `json:"firstPlayer"`
+	Active        string              `json:"active"`
 }
 
 // InvestigatorState is what changes about an investigator during play. The
 // investigator's content is referenced by id.
 type InvestigatorState struct {
-	ID       string         `json:"id"`
-	Location string         `json:"location"`
-	Sanity   int            `json:"sanity"`
-	Stamina  int            `json:"stamina"`
-	Money    int            `json:"money"`
-	Clues    int            `json:"clues"`
-	Sliders  SliderSettings `json:"sliders"`
+	ID         string         `json:"id"`
+	Location   string         `json:"location"`
+	Sanity     int            `json:"sanity"`
+	Stamina    int            `json:"stamina"`
+	Money      int            `json:"money"`
+	Clues      int            `json:"clues"`
+	Sliders    SliderSettings `json:"sliders"`
+	Focus      int            `json:"focus"`
+	FocusSpent int            `json:"focusSpent"`
 }
 
 // SliderSettings is the position of each slider pair, counted from 0 (the first

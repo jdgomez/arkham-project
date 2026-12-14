@@ -58,11 +58,11 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Class:** behavior
 - **Blocked by:** S1
 - **Acceptance criteria:**
-  - [ ] Given Upkeep with Mandy active and Focus 2, when she moves one slider pair one step, then the pair shifts and she has 1 Focus point left this Upkeep; after a second step, no slider Action is available, only "Done" (seam: engine)
-  - [ ] Given a slider at its first position, then no Action moves it further left; at its last position, none moves it further right (seam: engine)
-  - [ ] Given Upkeep, when Mandy is "Done", then Michael is active; when Michael is "Done", then the phase is Movement (seam: engine)
-  - [ ] Given turn 1 with Mandy first player, when the game reaches Upkeep of turn 2, then Michael is first player and acts first; at turn 3, Mandy again (seam: engine, scenario)
-  - [ ] Given the app in Upkeep, when the player shifts a slider and clicks "Done" for each investigator, then they see the new skill values and "Turn 1 - Movement" (seam: E2E)
+  - [x] Given Upkeep with Mandy active and Focus 2, when she moves one slider pair one step, then the pair shifts and she has 1 Focus point left this Upkeep; after a second step, no slider Action is available, only "Done" (seam: engine)
+  - [x] Given a slider at its first position, then no Action moves it further left; at its last position, none moves it further right (seam: engine)
+  - [x] Given Upkeep, when Mandy is "Done", then Michael is active; when Michael is "Done", then the phase is Movement (seam: engine)
+  - [x] Given turn 1 with Mandy first player, when the game reaches Upkeep of turn 2, then Michael is first player and acts first; at turn 3, Mandy again (seam: engine, scenario)
+  - [x] Given the app in Upkeep, when the player shifts a slider and clicks "Done" for each investigator, then they see the new skill values and "Turn 1 - Movement" (seam: E2E)
 
 ### S3: Movement - the player moves each investigator with Speed
 

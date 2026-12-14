@@ -1,0 +1,107 @@
+package engine
+
+import (
+	"slices"
+
+	"github.com/jdgomez/arkham-project/backend/internal/content"
+)
+
+// sliderPairs lists the slider pairs in sheet order.
+var sliderPairs = []Slider{SliderSpeedSneak, SliderFightWill, SliderLoreLuck}
+
+// upkeepActions lists what the active investigator can do in Upkeep: shift a
+// slider while they have Focus left and the slider has room, or be Done.
+//
+// Rulebook: "Upkeep Phase" - Focus: the investigator may move their sliders,
+// each step costing one point of Focus, up to their Focus.
+func upkeepActions(game Game) []Action {
+	var actions []Action
+	active, ok := stateOf(game, game.Active)
+	if ok && active.FocusSpent < active.Focus {
+		for _, slider := range sliderPairs {
+			position := *sliderPosition(&active.Sliders, slider)
+			if position > 0 {
+				actions = append(actions, Action{Type: ActionShiftSlider, Slider: slider, Direction: DirectionLeft})
+			}
+			if position < content.SliderPositions-1 {
+				actions = append(actions, Action{Type: ActionShiftSlider, Slider: slider, Direction: DirectionRight})
+			}
+		}
+	}
+	return append(actions, Action{Type: ActionDone})
+}
+
+// shiftSlider moves the active investigator's slider one step and spends one
+// Focus point. The Action must be available.
+//
+// Rulebook: "Upkeep Phase" - Focus.
+func shiftSlider(game Game, action Action) Game {
+	game.Investigators = slices.Clone(game.Investigators)
+	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == game.Active })
+	state := &game.Investigators[index]
+	step := 1
+	if action.Direction == DirectionLeft {
+		step = -1
+	}
+	*sliderPosition(&state.Sliders, action.Slider) += step
+	state.FocusSpent++
+	return game
+}
+
+// finishUpkeepOf hands Upkeep to the next investigator in player order, or
+// moves on to Movement after the last one.
+//
+// Rulebook: "Turn Sequence" - each phase is resolved investigator by
+// investigator, in player order starting with the first player.
+func finishUpkeepOf(game Game) Game {
+	next := nextInvestigator(game, game.Active)
+	if next == game.FirstPlayer {
+		game.Phase = PhaseMovement
+		game.Active = ""
+		return game
+	}
+	game.Active = next
+	return game
+}
+
+// beginUpkeep gives everyone their full Focus back and makes the first player
+// the active investigator.
+//
+// Rulebook: "Upkeep Phase" - Focus.
+func beginUpkeep(game Game) Game {
+	game.Investigators = slices.Clone(game.Investigators)
+	for i := range game.Investigators {
+		game.Investigators[i].FocusSpent = 0
+	}
+	game.Active = game.FirstPlayer
+	return game
+}
+
+// nextInvestigator is the investigator after the given one in player order,
+// wrapping around. With no investigators it returns the given id.
+func nextInvestigator(game Game, id string) string {
+	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+	if index < 0 {
+		return id
+	}
+	return game.Investigators[(index+1)%len(game.Investigators)].ID
+}
+
+func stateOf(game Game, id string) (InvestigatorState, bool) {
+	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+	if index < 0 {
+		return InvestigatorState{}, false
+	}
+	return game.Investigators[index], true
+}
+
+func sliderPosition(settings *SliderSettings, slider Slider) *int {
+	switch slider {
+	case SliderFightWill:
+		return &settings.FightWill
+	case SliderLoreLuck:
+		return &settings.LoreLuck
+	default:
+		return &settings.SpeedSneak
+	}
+}

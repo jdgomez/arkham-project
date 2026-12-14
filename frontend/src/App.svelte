@@ -35,6 +35,9 @@
 {#if view}
   <h1>Turn {view.turn} - {view.phase}</h1>
   <p>Ancient One: {view.ancientOne.name}</p>
+  {#if view.active}
+    <p>Active investigator: {view.investigators.find((i) => i.id === view?.active)?.name}</p>
+  {/if}
   <Board board={view.board} investigators={view.investigators} />
   <Investigators
     investigators={view.investigators}
