@@ -65,6 +65,10 @@ export interface Action {
 }
 
 //////////
+// source: encounter_draw.go
+
+
+//////////
 // source: setup.go
 
 /**
