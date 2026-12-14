@@ -28,6 +28,18 @@ type Game struct {
 	FirstPlayer   string              `json:"firstPlayer"`
 	Active        string              `json:"active"`
 	Events        []string            `json:"events"`
+	// Decks holds the cards of each district's encounter deck, top card first.
+	Decks map[string][]string `json:"decks"`
+	// Encounters is every encounter resolved so far, in order.
+	Encounters []EncounterRecord `json:"encounters"`
+}
+
+// EncounterRecord says which card an investigator drew in an encounter.
+type EncounterRecord struct {
+	Turn         int    `json:"turn"`
+	Investigator string `json:"investigator"`
+	Location     string `json:"location"`
+	Card         string `json:"card"`
 }
 
 // InvestigatorState is what changes about an investigator during play. The

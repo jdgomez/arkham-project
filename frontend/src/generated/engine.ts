@@ -30,6 +30,11 @@ export const ActionMove: ActionType = "Move";
  */
 export const ActionEndMovement: ActionType = "End movement";
 /**
+ * ActionEncounter has the next investigator in a location draw their Arkham
+ * Encounter during Arkham Encounters.
+ */
+export const ActionEncounter: ActionType = "Draw encounter";
+/**
  * Slider names a slider pair of an investigator sheet.
  */
 export const SliderSpeedSneak = "speed-sneak";
@@ -101,6 +106,23 @@ export interface Game {
   firstPlayer: string;
   active: string;
   events: string[];
+  /**
+   * Decks holds the cards of each district's encounter deck, top card first.
+   */
+  decks: { [key: string]: string[]};
+  /**
+   * Encounters is every encounter resolved so far, in order.
+   */
+  encounters: EncounterRecord[];
+}
+/**
+ * EncounterRecord says which card an investigator drew in an encounter.
+ */
+export interface EncounterRecord {
+  turn: number /* int */;
+  investigator: string;
+  location: string;
+  card: string;
 }
 /**
  * InvestigatorState is what changes about an investigator during play. The

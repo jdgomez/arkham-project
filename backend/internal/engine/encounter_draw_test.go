@@ -1,0 +1,194 @@
+package engine_test
+
+import (
+	"errors"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/jdgomez/arkham-project/backend/internal/content"
+	"github.com/jdgomez/arkham-project/backend/internal/engine"
+)
+
+var drawEncounter = engine.Action{Type: engine.ActionEncounter}
+
+// Turn 1: Mandy and Michael stay in the library and the river docks, draw, and
+// the turn is played to its end. Turn 2 repeats it.
+func twoTurnsOfEncounters() []engine.Action {
+	turn := []engine.Action{endMovement, endMovement, drawEncounter, drawEncounter, endPhase, endPhase, endPhase}
+	actions := []engine.Action{done, done}
+	actions = append(actions, turn...)
+	actions = append(actions, done, done)
+	return append(actions, turn...)
+}
+
+var endPhase = engine.Action{Type: engine.ActionEndPhase}
+
+func drawnCards(game engine.Game) []string {
+	var cards []string
+	for _, record := range game.Encounters {
+		cards = append(cards, record.Card)
+	}
+	return cards
+}
+
+// Rulebook: "Arkham Encounters" - the investigator draws the top card of their
+// district's deck, and it is shuffled back into the deck afterwards.
+func TestTheDemoSeedDrawsTheSameCardsOnEveryRun(t *testing.T) {
+	first := play(t, twoTurnsOfEncounters()...)
+	second := play(t, twoTurnsOfEncounters()...)
+
+	if len(first.Encounters) != 4 {
+		t.Fatalf("encounters = %+v, want 4 (two investigators, two turns)", first.Encounters)
+	}
+	if !reflect.DeepEqual(first.Encounters, second.Encounters) {
+		t.Errorf("encounters differ between runs: %+v and %+v", first.Encounters, second.Encounters)
+	}
+	// Turn 2 starts with Michael: the first player passes on after Mythos.
+	want := []string{"miskatonic-u-5", "merchant-district-3", "merchant-district-2", "miskatonic-u-3"}
+	if got := drawnCards(first); !slices.Equal(got, want) {
+		t.Errorf("drawn cards = %q, want %q", got, want)
+	}
+}
+
+func TestEveryDrawnCardIsBackInItsDeck(t *testing.T) {
+	loaded := loadContent(t)
+	game := play(t, twoTurnsOfEncounters()...)
+
+	for _, district := range []string{"merchant-district", "miskatonic-u"} {
+		var want []string
+		for _, card := range loaded.Deck(district) {
+			want = append(want, card.ID)
+		}
+		got := slices.Sorted(slices.Values(game.Decks[district]))
+		if !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+			t.Errorf("deck of %s = %q, want the cards %q", district, got, want)
+		}
+	}
+}
+
+// The record says where and when each card was drawn, and the card is one of
+// the investigator's district.
+func TestEachEncounterIsRecordedWithItsInvestigatorLocationAndCard(t *testing.T) {
+	loaded := loadContent(t)
+	game := play(t, twoTurnsOfEncounters()...)
+
+	if len(game.Encounters) != 4 {
+		t.Fatalf("encounters = %+v, want 4", game.Encounters)
+	}
+	tests := []struct {
+		index        int
+		turn         int
+		investigator string
+		location     string
+	}{
+		{0, 1, "mandy-thompson", "library"},
+		{1, 1, "michael-mcglen", "river-docks"},
+		{2, 2, "michael-mcglen", "river-docks"},
+		{3, 2, "mandy-thompson", "library"},
+	}
+	for _, test := range tests {
+		record := game.Encounters[test.index]
+		if record.Turn != test.turn || record.Investigator != test.investigator || record.Location != test.location {
+			t.Errorf("encounter %d = %+v, want turn %d, %s at %s", test.index, record, test.turn, test.investigator, test.location)
+		}
+		if !slices.ContainsFunc(loaded.Deck(loaded.DistrictOf(test.location)), func(c content.EncounterCard) bool { return c.ID == record.Card }) {
+			t.Errorf("encounter %d: card %q is not in the deck of %s", test.index, record.Card, test.location)
+		}
+	}
+}
+
+// The entry of the drawn card for the investigator's location is applied to
+// them, and only to them.
+func TestTheDrawnEntryIsAppliedToItsInvestigatorOnly(t *testing.T) {
+	loaded := loadContent(t)
+	for i, id := range []string{"mandy-thompson", "michael-mcglen"} {
+		t.Run(id, func(t *testing.T) {
+			before := intoMovementWithoutShifting(t)
+			before = playOn(t, before, endMovement, endMovement)
+
+			after := playOn(t, before, drawEncounter, drawEncounter)
+
+			if len(after.Encounters) != 2 {
+				t.Fatalf("encounters = %+v, want 2", after.Encounters)
+			}
+			record := after.Encounters[i]
+			effects := entryEffects(loaded, record)
+			if len(effects) == 0 {
+				t.Fatalf("no effects found for %+v", record)
+			}
+			expected, err := engine.ApplyEffects(loaded, before, id, effects)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := stateOfInvestigator(t, expected, id)
+			if got := stateOfInvestigator(t, after, id); got != want {
+				t.Errorf("%s = %+v, want %+v", id, got, want)
+			}
+		})
+	}
+}
+
+func entryEffects(loaded content.Content, record engine.EncounterRecord) []content.Effect {
+	for _, card := range loaded.Deck(loaded.DistrictOf(record.Location)) {
+		if card.ID != record.Card {
+			continue
+		}
+		for _, entry := range card.Entries {
+			if entry.Location == record.Location {
+				return entry.Effects
+			}
+		}
+	}
+	return nil
+}
+
+func playOn(t *testing.T, game engine.Game, actions ...engine.Action) engine.Game {
+	t.Helper()
+	for i, action := range actions {
+		var err error
+		game, err = engine.Apply(loadContent(t), game, action)
+		if err != nil {
+			t.Fatalf("action %d (%q): %v", i+1, action.Type, err)
+		}
+	}
+	return game
+}
+
+// Rulebook: "Arkham Encounters" - only investigators in a location draw, and
+// each draws once per turn.
+func TestDrawingAnEncounterIsRejectedWhenNobodyCanDraw(t *testing.T) {
+	tests := []struct {
+		name    string
+		actions []engine.Action
+	}{
+		{"during Upkeep", nil},
+		{"during Movement", []engine.Action{done, done}},
+		{"after both have drawn", []engine.Action{done, done, endMovement, endMovement, drawEncounter, drawEncounter}},
+		{"with both in streets", []engine.Action{done, done, move("miskatonic-u-streets"), endMovement, move("merchant-district-streets"), endMovement}},
+		{"a third time with one in a street", []engine.Action{done, done, move("miskatonic-u-streets"), endMovement, endMovement, drawEncounter}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := play(t, test.actions...)
+
+			got, err := engine.Apply(loadContent(t), game, drawEncounter)
+
+			if !errors.Is(err, engine.ErrActionNotAvailable) {
+				t.Errorf("error = %v, want ErrActionNotAvailable", err)
+			}
+			if !reflect.DeepEqual(got, game) {
+				t.Errorf("the game changed after a rejected action")
+			}
+		})
+	}
+}
+
+// An investigator in a street is passed over: the next one in a location draws.
+func TestAnInvestigatorInAStreetDoesNotDraw(t *testing.T) {
+	game := play(t, done, done, move("miskatonic-u-streets"), endMovement, endMovement, drawEncounter)
+
+	if len(game.Encounters) != 1 || game.Encounters[0].Investigator != "michael-mcglen" {
+		t.Errorf("encounters = %+v, want only Michael's", game.Encounters)
+	}
+}
