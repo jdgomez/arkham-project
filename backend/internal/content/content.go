@@ -133,6 +133,16 @@ func (c Content) IsStreet(id string) bool {
 	return slices.ContainsFunc(c.Streets, func(a Area) bool { return a.ID == id })
 }
 
+// DistrictOf returns the district that holds the location.
+func (c Content) DistrictOf(location string) (District, bool) {
+	for _, district := range c.Districts {
+		if slices.Contains(district.Locations, location) {
+			return district, true
+		}
+	}
+	return District{}, false
+}
+
 // Investigator returns the investigator with the id, and whether it exists.
 func (c Content) Investigator(id string) (Investigator, bool) {
 	investigator, ok := c.investigators[id]

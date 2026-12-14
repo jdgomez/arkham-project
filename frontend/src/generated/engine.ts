@@ -68,6 +68,11 @@ export const ActionMove: ActionType = "Move";
  * ActionEndMovement closes the active investigator's Movement.
  */
 export const ActionEndMovement: ActionType = "End movement";
+/**
+ * ActionEncounter has the active investigator draw and resolve their
+ * district's encounter card during Arkham Encounters.
+ */
+export const ActionEncounter: ActionType = "Encounter";
 
 //////////
 // source: setup.go
@@ -130,6 +135,15 @@ export interface Game {
    * Events are the recent happenings the player is told about.
    */
   events?: string[];
+  /**
+   * Draws counts the random numbers taken so far from the generator seeded
+   * by Seed, which all randomness comes from.
+   */
+  draws: number /* uint64 */;
+  /**
+   * Decks holds, per district id, the order of its encounter cards.
+   */
+  decks?: { [key: string]: string[]};
 }
 /**
  * InvestigatorState is what changes about an investigator during play. The

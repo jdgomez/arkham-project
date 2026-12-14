@@ -59,6 +59,10 @@ const ActionMove ActionType = "Move"
 // ActionEndMovement closes the active investigator's Movement.
 const ActionEndMovement ActionType = "End movement"
 
+// ActionEncounter has the active investigator draw and resolve their
+// district's encounter card during Arkham Encounters.
+const ActionEncounter ActionType = "Encounter"
+
 // ErrActionNotAvailable is returned when an Action is not among the Available
 // Actions of the game.
 var ErrActionNotAvailable = errors.New("action not available")
@@ -82,7 +86,13 @@ func AvailableActions(loaded content.Content, game Game) []Action {
 	if game.Phase == PhaseMovement {
 		return movementActions(loaded, game)
 	}
-	return []Action{{Type: ActionEndPhase}}
+	actions := []Action{{Type: ActionEndPhase}}
+	if game.Phase == PhaseArkhamEncounters {
+		if active, ok := game.investigator(game.Active); ok && !loaded.IsStreet(active.Location) {
+			actions = append(actions, Action{Type: ActionEncounter})
+		}
+	}
+	return actions
 }
 
 // upkeepActions are the Actions of the active investigator: each slider step
@@ -140,6 +150,8 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 		next = moveSlider(game, action)
 	case ActionMove:
 		next = step(game, action)
+	case ActionEncounter:
+		next, err = encounter(loaded, game)
 	case ActionDone, ActionEndMovement:
 		next, err = done(game)
 	default:

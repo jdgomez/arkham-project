@@ -1,6 +1,8 @@
 package engine_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jdgomez/arkham-project/backend/internal/engine"
@@ -77,5 +79,58 @@ func TestFirstPlayerPassesOnAtTheEndOfMythos(t *testing.T) {
 				t.Errorf("first player %q, active %q; want both %q", game.FirstPlayer, game.Active, test.want)
 			}
 		})
+	}
+}
+
+// encounterTurns plays the demo game through the Arkham Encounters of the
+// given number of turns, with both investigators drawing their encounter.
+func encounterTurns(count int) []engine.Action {
+	var actions []engine.Action
+	for turn := range count {
+		actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"})
+		actions = append(actions, engine.Action{Type: "End movement"}, engine.Action{Type: "End movement"})
+		actions = append(actions, engine.Action{Type: "Encounter"}, engine.Action{Type: "Encounter"})
+		if turn < count-1 {
+			actions = append(actions, engine.Action{Type: "End phase"}, engine.Action{Type: "End phase"})
+		}
+	}
+	return actions
+}
+
+func drawnCards(game engine.Game) []string {
+	var drawn []string
+	for _, event := range game.Events {
+		if strings.Contains(event, " draws ") {
+			drawn = append(drawn, event)
+		}
+	}
+	return drawn
+}
+
+// Rulebook: "Arkham Encounters" - the card is returned to its deck, which is
+// shuffled, so the same card can come up again.
+func TestEncountersWithTheDemoSeedDrawTheSameCardsAndReturnThem(t *testing.T) {
+	first := play(t, encounterTurns(2)...)
+	second := play(t, encounterTurns(2)...)
+
+	if got := drawnCards(first); !slices.Equal(got, drawnCards(second)) || len(got) != 4 {
+		t.Errorf("draws = %q and %q, want 4 identical draws", got, drawnCards(second))
+	}
+	want := []string{
+		"Mandy Thompson draws miskatonic-u-1", "Michael McGlen draws merchant-district-2",
+		"Michael McGlen draws merchant-district-5", "Mandy Thompson draws miskatonic-u-5",
+	}
+	for i, draw := range drawnCards(first) {
+		if !strings.HasPrefix(draw, want[i]+":") {
+			t.Errorf("draw %d = %q, want it to start with %q", i+1, draw, want[i])
+		}
+	}
+	if len(first.Decks) != 2 {
+		t.Errorf("decks = %v, want 2 districts", first.Decks)
+	}
+	for district, deck := range first.Decks {
+		if len(deck) != 5 {
+			t.Errorf("deck of %s has %d cards, want 5: %v", district, len(deck), deck)
+		}
 	}
 }

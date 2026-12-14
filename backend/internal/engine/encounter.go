@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"fmt"
+	"maps"
+	"math/rand/v2"
 	"slices"
 
 	"github.com/jdgomez/arkham-project/backend/internal/content"
@@ -74,4 +77,48 @@ func investigatorName(loaded content.Content, id string) string {
 		return sheet.Name
 	}
 	return id
+}
+
+// encounter shuffles the active investigator's district deck, draws the top
+// card, resolves its entry for the investigator's location, and returns the
+// card to the deck. The investigator is then done.
+//
+// Rulebook: "Arkham Encounters" - the investigator draws an encounter card of
+// their district and does what the entry of their location says; the card
+// goes back into the deck, which is shuffled.
+func encounter(loaded content.Content, game Game) (Game, error) {
+	active, _ := game.investigator(game.Active)
+	district, ok := loaded.DistrictOf(active.Location)
+	if !ok {
+		return game, fmt.Errorf("encounter: %q is in no district", active.Location)
+	}
+	deck := slices.Clone(game.Decks[district.ID])
+	game.Decks = maps.Clone(game.Decks)
+	for i := len(deck) - 1; i > 0; i-- {
+		j := game.randomBelow(i + 1)
+		deck[i], deck[j] = deck[j], deck[i]
+	}
+	game.Decks[district.ID] = deck
+	for _, card := range district.Cards {
+		if card.ID != deck[0] {
+			continue
+		}
+		for _, entry := range card.Entries {
+			if entry.Location == active.Location {
+				game.Events = append(slices.Clone(game.Events),
+					fmt.Sprintf("%s draws %s: %s", investigatorName(loaded, game.Active), card.ID, entry.Text))
+				game = ResolveEntry(loaded, game, game.Active, entry)
+			}
+		}
+	}
+	return done(game)
+}
+
+// randomBelow returns the next number of the game's seeded generator, from 0
+// up to but not including n. The generator is rebuilt from the seed and the
+// count of numbers drawn so far, so the Game State alone holds it.
+func (g *Game) randomBelow(n int) int {
+	source := rand.New(rand.NewPCG(uint64(g.Seed), g.Draws)) //nolint:gosec // deterministic by design (D14)
+	g.Draws++
+	return source.IntN(n)
 }

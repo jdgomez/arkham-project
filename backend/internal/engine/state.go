@@ -37,6 +37,11 @@ type Game struct {
 	MovementSpent int `json:"movementSpent"`
 	// Events are the recent happenings the player is told about.
 	Events []string `json:"events,omitempty"`
+	// Draws counts the random numbers taken so far from the generator seeded
+	// by Seed, which all randomness comes from.
+	Draws uint64 `json:"draws"`
+	// Decks holds, per district id, the order of its encounter cards.
+	Decks map[string][]string `json:"decks,omitempty"`
 }
 
 // InvestigatorState is what changes about an investigator during play. The
