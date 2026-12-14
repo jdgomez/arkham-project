@@ -75,11 +75,47 @@ func applyEffects(game *Game, sheet content.Investigator, index int, effects []c
 				return
 			}
 			queue = slices.Concat(checkBranch(effect, game.LastRoll.Passed), queue)
+		case "choice":
+			game.PendingChoice = &PendingChoice{Choice: effect, Then: queue}
+			return
+		case "move":
+			game.Investigators[index].Location = effect.To
 		default:
 			applyChange(&game.Investigators[index], sheet, effect.Stat, signedAmount(sheet, effect))
 		}
 	}
 }
+
+// continueChoice resolves a pending choice: accepting pays its cost and
+// applies the accept branch, declining applies the decline branch.
+//
+// Rulebook: "Arkham Encounters" - the investigator may pay what the card asks;
+// otherwise they suffer what it says instead.
+func continueChoice(loaded content.Content, game Game, action Action, dice Dice) (Game, error) {
+	index := slices.IndexFunc(game.Investigators, func(i InvestigatorState) bool { return i.ID == game.Active })
+	sheet, known := loaded.Investigator(game.Active)
+	if index < 0 || !known {
+		return game, fmt.Errorf("continuing choice: investigator %q does not exist", game.Active)
+	}
+	game.Investigators = slices.Clone(game.Investigators)
+	game.Events = slices.Clone(game.Events)
+	pending := *game.PendingChoice
+	game.PendingChoice = nil
+	branch := pending.Choice.Decline
+	if action.Type == ActionAccept {
+		game.Investigators[index].Money -= pending.Choice.Amount
+		branch = pending.Choice.Accept
+	}
+	applyEffects(&game, sheet, index, slices.Concat(branch, pending.Then), dice)
+	if game.waiting() {
+		return game, nil
+	}
+	return done(game)
+}
+
+// waiting says whether the game waits for the player to settle a check or a
+// choice before the encounter can end.
+func (g Game) waiting() bool { return g.PendingCheck != nil || g.PendingChoice != nil }
 
 // signedAmount is the change a gain or lose effect makes; Michael's Tough
 // reduces each Stamina loss by 1, to a minimum of 0.
@@ -156,7 +192,7 @@ func continueCheck(loaded content.Content, game Game, action Action, dice Dice) 
 	}
 	game.PendingCheck = nil
 	applyEffects(&game, sheet, index, slices.Concat(checkBranch(pending.Check, game.LastRoll.Passed), pending.Then), dice)
-	if game.PendingCheck != nil {
+	if game.waiting() {
 		return game, nil
 	}
 	return done(game)
@@ -272,7 +308,7 @@ func encounter(loaded content.Content, game Game, dice Dice) (Game, error) {
 			}
 		}
 	}
-	if game.PendingCheck != nil {
+	if game.waiting() {
 		return game, nil
 	}
 	return done(game)

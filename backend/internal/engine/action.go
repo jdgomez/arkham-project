@@ -73,6 +73,12 @@ const ActionKeepRoll ActionType = "Keep roll"
 // not succeed.
 const ActionReroll ActionType = "Re-roll failed dice"
 
+// ActionAccept pays the cost of a pending choice; ActionDecline refuses it.
+const (
+	ActionAccept  ActionType = "Accept"
+	ActionDecline ActionType = "Decline"
+)
+
 // ErrActionNotAvailable is returned when an Action is not among the Available
 // Actions of the game.
 var ErrActionNotAvailable = errors.New("action not available")
@@ -90,6 +96,9 @@ var phaseOrder = []Phase{
 
 // AvailableActions lists what the player can do in the game.
 func AvailableActions(loaded content.Content, game Game) []Action {
+	if game.PendingChoice != nil {
+		return pendingChoiceActions(game)
+	}
 	if game.PendingCheck != nil {
 		return pendingCheckActions(game)
 	}
@@ -106,6 +115,16 @@ func AvailableActions(loaded content.Content, game Game) []Action {
 		}
 	}
 	return actions
+}
+
+// pendingChoiceActions are Accept, only when the investigator can pay the
+// cost, and Decline.
+func pendingChoiceActions(game Game) []Action {
+	var actions []Action
+	if active, ok := game.investigator(game.Active); ok && active.Money >= game.PendingChoice.Choice.Amount {
+		actions = append(actions, Action{Type: ActionAccept})
+	}
+	return append(actions, Action{Type: ActionDecline})
 }
 
 // pendingCheckActions are the ways to rescue a failed check: a clue for an
@@ -184,6 +203,8 @@ func ApplyWith(loaded content.Content, game Game, action Action, dice Dice) (Gam
 		next = step(game, action)
 	case ActionEncounter:
 		next, err = encounter(loaded, game, dice)
+	case ActionAccept, ActionDecline:
+		next, err = continueChoice(loaded, game, action, dice)
 	case ActionSpendClue, ActionKeepRoll, ActionReroll:
 		next, err = continueCheck(loaded, game, action, dice)
 	case ActionDone, ActionEndMovement:

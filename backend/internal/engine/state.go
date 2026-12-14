@@ -47,6 +47,9 @@ type Game struct {
 	// PendingCheck is a failed check waiting for the player to spend clues or
 	// keep the roll, nil when none.
 	PendingCheck *PendingCheck `json:"pendingCheck,omitempty"`
+	// PendingChoice is a choice waiting for the player to accept or decline,
+	// nil when none.
+	PendingChoice *PendingChoice `json:"pendingChoice,omitempty"`
 	// AbilityUsed lists the investigators whose once-per-turn ability is spent
 	// this turn.
 	AbilityUsed []string `json:"abilityUsed,omitempty"`
@@ -113,4 +116,11 @@ type LastRoll struct {
 type PendingCheck struct {
 	Check content.Effect
 	Then  []content.Effect
+}
+
+// PendingChoice is a choice the active investigator must accept or decline.
+// Then holds the effects to apply after it.
+type PendingChoice struct {
+	Choice content.Effect
+	Then   []content.Effect
 }

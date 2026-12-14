@@ -69,6 +69,12 @@ type Effect struct {
 	Required int      `yaml:"required"`
 	Pass     []Effect `yaml:"pass"`
 	Fail     []Effect `yaml:"fail"`
+	// To is the area id a "move" effect sends the investigator to.
+	To string `yaml:"to"`
+	// A "choice" costs Amount money: Accept applies when the player pays,
+	// Decline when they refuse.
+	Accept  []Effect `yaml:"accept"`
+	Decline []Effect `yaml:"decline"`
 }
 
 // Entry is what a card says for one location of its district. The text is for
@@ -374,6 +380,15 @@ func validateEffect(effect Effect) error {
 		}
 	case "check":
 		return validateCheck(effect)
+	case "move":
+		if effect.To == "" {
+			return fmt.Errorf("move effect has no destination")
+		}
+	case "choice":
+		if effect.Amount <= 0 {
+			return fmt.Errorf("choice has cost %d, want a positive one", effect.Amount)
+		}
+		return validateBranches(effect.Accept, effect.Decline)
 	default:
 		return fmt.Errorf("unknown effect type %q", effect.Type)
 	}
@@ -389,7 +404,11 @@ func validateCheck(effect Effect) error {
 	if effect.Required <= 0 {
 		return fmt.Errorf("check on %s requires %d successes, want a positive number", effect.Skill, effect.Required)
 	}
-	for _, branch := range [][]Effect{effect.Pass, effect.Fail} {
+	return validateBranches(effect.Pass, effect.Fail)
+}
+
+func validateBranches(branches ...[]Effect) error {
+	for _, branch := range branches {
 		for _, inner := range branch {
 			if err := validateEffect(inner); err != nil {
 				return err

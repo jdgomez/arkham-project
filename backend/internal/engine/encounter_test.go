@@ -390,3 +390,65 @@ func TestMichaelsAbilityDoesNotReduceSanityLosses(t *testing.T) {
 		t.Errorf("Sanity = %d, want 1 lost", got.Investigators[i].Sanity)
 	}
 }
+
+// payOrMove is an entry that asks the investigator to pay $4 or else move to
+// the street.
+func payOrMove() content.Entry {
+	return content.Entry{Location: "library", Effects: []content.Effect{{
+		Type: "choice", Amount: 4,
+		Decline: []content.Effect{{Type: "move", To: "miskatonic-u-streets"}},
+		Accept:  []content.Effect{{Type: "gain", Stat: "clues", Amount: 1}},
+	}}}
+}
+
+func TestAChoiceOffersToPayOrDecline(t *testing.T) {
+	start := demoGame(t)
+	start.Investigators[0].Money = 4
+	game := engine.ResolveEntry(loadContent(t), start, start.Investigators[0].ID, payOrMove())
+
+	actions := engine.AvailableActions(loadContent(t), game)
+	if !reflect.DeepEqual(actions, []engine.Action{{Type: "Accept"}, {Type: "Decline"}}) {
+		t.Fatalf("actions = %v, want Accept and Decline", actions)
+	}
+
+	paid, err := engine.Apply(loadContent(t), game, engine.Action{Type: "Accept"})
+	if err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	if paid.Investigators[0].Money != 0 || paid.Investigators[0].Clues != start.Investigators[0].Clues+1 {
+		t.Errorf("money %d, clues %d; want $4 paid and the accept branch applied", paid.Investigators[0].Money, paid.Investigators[0].Clues)
+	}
+	if paid.Investigators[0].Location != start.Investigators[0].Location {
+		t.Errorf("location = %q, want to stay", paid.Investigators[0].Location)
+	}
+
+	declined, err := engine.Apply(loadContent(t), game, engine.Action{Type: "Decline"})
+	if err != nil {
+		t.Fatalf("decline: %v", err)
+	}
+	if declined.Investigators[0].Money != 4 || declined.Investigators[0].Location != "miskatonic-u-streets" {
+		t.Errorf("money %d, location %q; want $4 kept and moved to the street", declined.Investigators[0].Money, declined.Investigators[0].Location)
+	}
+}
+
+func TestAChoiceDoesNotOfferToPayWithoutEnoughMoney(t *testing.T) {
+	start := demoGame(t)
+	start.Investigators[0].Money = 3
+	game := engine.ResolveEntry(loadContent(t), start, start.Investigators[0].ID, payOrMove())
+
+	actions := engine.AvailableActions(loadContent(t), game)
+	if !reflect.DeepEqual(actions, []engine.Action{{Type: "Decline"}}) {
+		t.Errorf("actions = %v, want only Decline", actions)
+	}
+}
+
+func TestResolveEntryMovesTheInvestigator(t *testing.T) {
+	start := demoGame(t)
+	entry := content.Entry{Location: "library", Effects: []content.Effect{{Type: "move", To: "miskatonic-u-streets"}}}
+
+	got := engine.ResolveEntry(loadContent(t), start, start.Investigators[0].ID, entry)
+
+	if got.Investigators[0].Location != "miskatonic-u-streets" {
+		t.Errorf("location = %q, want miskatonic-u-streets", got.Investigators[0].Location)
+	}
+}
