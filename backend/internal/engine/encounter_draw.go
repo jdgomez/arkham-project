@@ -94,7 +94,6 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 	})
 	name := nameOf(loaded, state.ID)
 	game.Events = append(slices.Clone(game.Events), name+" draws: "+entry.Text)
-	game.Events = append(game.Events, announcedEffects(name, entry.Effects)...)
 	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
 	game, err = ApplyEffectsWithDice(loaded, dice, game, state.ID, entry.Effects)
 	if err != nil {
@@ -126,21 +125,6 @@ func nameOf(loaded content.Content, id string) string {
 		return sheet.Name
 	}
 	return id
-}
-
-// announcedEffects are the events that say which gains and losses an entry
-// announces, before they are applied.
-func announcedEffects(name string, effects []content.Effect) []string {
-	var events []string
-	for _, effect := range effects {
-		switch effect.Type {
-		case content.EffectGain:
-			events = append(events, fmt.Sprintf("%s: gain %d %s", name, effect.Amount, statName(effect.Stat)))
-		case content.EffectLose:
-			events = append(events, fmt.Sprintf("%s: lose %d %s", name, effect.Amount, statName(effect.Stat)))
-		}
-	}
-	return events
 }
 
 // advanceWhenNobodyEncounters moves on to Other World Encounters once nobody is

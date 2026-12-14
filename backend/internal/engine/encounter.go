@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/jdgomez/arkham-project/backend/internal/content"
@@ -38,9 +39,9 @@ func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id strin
 	for _, effect := range effects {
 		switch effect.Type {
 		case content.EffectGain:
-			change(state, sheet, effect.Stat, effect.Amount)
+			game.Events = appendChange(game.Events, sheet, effect.Stat, change(state, sheet, effect.Stat, effect.Amount))
 		case content.EffectLose:
-			change(state, sheet, effect.Stat, -effect.Amount)
+			game.Events = appendChange(game.Events, sheet, effect.Stat, change(state, sheet, effect.Stat, -effect.Amount))
 			if event := collapse(state, sheet, effect.Stat); event != "" {
 				game.Events = append(game.Events, event)
 			}
@@ -60,18 +61,38 @@ func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id strin
 }
 
 // change adds delta to a value of the investigator, keeping it between 0 and
-// its maximum when it has one.
-func change(state *InvestigatorState, sheet content.Investigator, stat content.Stat, delta int) {
+// its maximum when it has one. It returns the change that really happened,
+// which is 0 when the value was already at its limit.
+func change(state *InvestigatorState, sheet content.Investigator, stat content.Stat, delta int) int {
+	var value *int
+	limit := math.MaxInt
 	switch stat {
 	case content.StatStamina:
-		state.Stamina = min(max(state.Stamina+delta, 0), sheet.Stamina)
+		value, limit = &state.Stamina, sheet.Stamina
 	case content.StatSanity:
-		state.Sanity = min(max(state.Sanity+delta, 0), sheet.Sanity)
+		value, limit = &state.Sanity, sheet.Sanity
 	case content.StatMoney:
-		state.Money = max(state.Money+delta, 0)
+		value = &state.Money
 	case content.StatClues:
-		state.Clues = max(state.Clues+delta, 0)
+		value = &state.Clues
+	default:
+		return 0
 	}
+	before := *value
+	*value = min(max(before+delta, 0), limit)
+	return *value - before
+}
+
+// appendChange adds the event of a change that really happened; a change of 0
+// reports nothing.
+func appendChange(events []string, sheet content.Investigator, stat content.Stat, real int) []string {
+	switch {
+	case real > 0:
+		return append(events, fmt.Sprintf("%s: gain %d %s", sheet.Name, real, statName(stat)))
+	case real < 0:
+		return append(events, fmt.Sprintf("%s: lose %d %s", sheet.Name, -real, statName(stat)))
+	}
+	return events
 }
 
 // halves is the divisor of "half their clues".
