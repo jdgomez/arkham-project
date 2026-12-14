@@ -41,6 +41,8 @@ type PlayerView struct {
 	// FirstPlayer is the id of the first player.
 	FirstPlayer      string   `json:"firstPlayer"`
 	AvailableActions []Action `json:"availableActions"`
+	// Events are the recent happenings, oldest first.
+	Events []string `json:"events"`
 }
 
 // ViewOf composes the player's view of a game: the content its ids refer to,
@@ -63,6 +65,7 @@ func ViewOf(loaded content.Content, game Game) (PlayerView, error) {
 		AncientOne:       ancientOne,
 		FirstPlayer:      game.FirstPlayer,
 		AvailableActions: AvailableActions(loaded, game),
+		Events:           append([]string{}, game.Events...),
 	}, nil
 }
 

@@ -59,6 +59,42 @@ export interface AncientOne {
   name: string;
 }
 /**
+ * Effect is one thing a card entry does. The engine applies "gain" and "lose"
+ * of a stat; a "pending" effect is stored with its original text and not
+ * applied yet.
+ */
+export interface Effect {
+  type: string;
+  stat: string;
+  amount: number /* int */;
+  text: string;
+}
+/**
+ * Entry is what a card says for one location of its district. The text is for
+ * display only.
+ */
+export interface Entry {
+  location: string;
+  text: string;
+  effects: Effect[];
+}
+/**
+ * Card is one Arkham encounter card: one entry per location of its district.
+ */
+export interface Card {
+  id: string;
+  entries: Entry[];
+}
+/**
+ * District is a district of Arkham with its locations and its encounter deck.
+ */
+export interface District {
+  id: string;
+  name: string;
+  locations: string[];
+  cards: Card[];
+}
+/**
  * Content is everything the game loads once and never changes. Build it with
  * New, which validates it and indexes it by id.
  */
@@ -67,4 +103,5 @@ export interface Content {
   Streets: Area[];
   Investigators: Investigator[];
   AncientOnes: AncientOne[];
+  Districts: District[];
 }

@@ -126,6 +126,10 @@ export interface Game {
    * this Movement.
    */
   movementSpent: number /* int */;
+  /**
+   * Events are the recent happenings the player is told about.
+   */
+  events?: string[];
 }
 /**
  * InvestigatorState is what changes about an investigator during play. The
@@ -204,4 +208,8 @@ export interface PlayerView {
    */
   firstPlayer: string;
   availableActions: Action[];
+  /**
+   * Events are the recent happenings, oldest first.
+   */
+  events: string[];
 }

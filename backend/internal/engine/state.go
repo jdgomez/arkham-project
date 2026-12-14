@@ -35,6 +35,8 @@ type Game struct {
 	// MovementSpent is the movement points the active investigator has spent
 	// this Movement.
 	MovementSpent int `json:"movementSpent"`
+	// Events are the recent happenings the player is told about.
+	Events []string `json:"events,omitempty"`
 }
 
 // InvestigatorState is what changes about an investigator during play. The
