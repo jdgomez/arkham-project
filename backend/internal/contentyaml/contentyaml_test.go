@@ -183,6 +183,37 @@ func TestLoadFailsOnBrokenCrossReferences(t *testing.T) {
 	}
 }
 
+func TestLoadFailsOnAnInvestigatorWithoutARequiredKey(t *testing.T) {
+	tests := []struct{ key, line string }{
+		{"focus", "  focus: 2\n"},
+		{"clues", "  clues: 4\n"},
+		{"money", "  money: 6\n"},
+		{"sanity", "  sanity: 5\n"},
+		{"stamina", "  stamina: 5\n"},
+	}
+	for _, test := range tests {
+		t.Run("an investigator without "+test.key+" fails naming it", func(t *testing.T) {
+			sheet := validInvestigatorYAML("starting_location: library")
+			if !strings.Contains(sheet, test.line) {
+				t.Fatalf("fixture has no line %q", test.line)
+			}
+			files := validFiles()
+			files["investigators.yaml"] = &fstest.MapFile{Data: []byte(strings.Replace(sheet, test.line, "", 1))}
+
+			_, err := contentyaml.Load(files)
+
+			if err == nil {
+				t.Fatalf("Load returned no error, want one about the missing %s", test.key)
+			}
+			for _, want := range []string{"mandy", test.key} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %q, want it to name %q", err, want)
+				}
+			}
+		})
+	}
+}
+
 var contentFiles = []string{"locations.yaml", "streets.yaml", "investigators.yaml", "ancient-ones.yaml"}
 
 func TestLoadFailsOnAFileWithNoEntries(t *testing.T) {

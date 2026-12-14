@@ -9,7 +9,7 @@ import (
 	"github.com/jdgomez/arkham-project/backend/internal/engine"
 )
 
-func TestDemoViewShowsTheBoardMandyAndAzathoth(t *testing.T) {
+func TestDemoViewShowsTheBoardAndBothInvestigators(t *testing.T) {
 	view := viewOf(t, demoGame(t))
 
 	wantBoard := []content.Area{

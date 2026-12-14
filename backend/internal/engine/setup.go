@@ -17,7 +17,8 @@ const demoAncientOne = "azathoth"
 
 // NewGame sets up a game at the start of turn 1, with every investigator at
 // their starting location, full Sanity and Stamina and every slider at its
-// first position, the first investigator being the first player, facing the Ancient One with the given id.
+// first position. The first investigator is the first player. The game faces
+// the Ancient One with the given id.
 //
 // Rulebook: "Turn Sequence" - a turn starts with the Upkeep phase.
 func NewGame(loaded content.Content, seed int64, ancientOne string) (Game, error) {
