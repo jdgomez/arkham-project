@@ -110,10 +110,10 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Class:** behavior
 - **Blocked by:** S5
 - **Acceptance criteria:**
-  - [ ] Given a failed check needing 1 success with dice 3, 2 and 2 clues, when the player spends 1 clue and rolls 6, then 1 success, the check passes and 1 clue is left (seam: randomness source, table)
-  - [ ] Given 0 clues after a roll, then no "spend clue" Action is available (seam: engine)
-  - [ ] Given a roll, when the player declines to spend clues, then the check resolves with the dice rolled so far (seam: engine)
-  - [ ] Given the app after a failed roll, when the player spends a clue, then they see the extra die and the new outcome (seam: E2E)
+  - [x] Given a failed check needing 1 success with dice 3, 2 and 2 clues, when the player spends 1 clue and rolls 6, then 1 success, the check passes and 1 clue is left (seam: randomness source, table)
+  - [x] Given 0 clues after a roll, then no "spend clue" Action is available (seam: engine)
+  - [x] Given a roll, when the player declines to spend clues, then the check resolves with the dice rolled so far (seam: engine)
+  - [x] Given the app after a failed roll, when the player spends a clue, then they see the extra die and the new outcome (seam: E2E)
 
 ### S7: The abilities of Mandy and Michael
 

@@ -2,6 +2,8 @@
 // files or databases: it takes a game state and returns a new one.
 package engine
 
+import "github.com/jdgomez/arkham-project/backend/internal/content"
+
 // Phase is one step of a turn.
 type Phase string
 
@@ -42,6 +44,9 @@ type Game struct {
 	Draws uint64 `json:"draws"`
 	// LastRoll is the latest skill check rolled, nil before any.
 	LastRoll *LastRoll `json:"lastRoll,omitempty"`
+	// PendingCheck is a failed check waiting for the player to spend clues or
+	// keep the roll, nil when none.
+	PendingCheck *PendingCheck `json:"pendingCheck,omitempty"`
 	// Decks holds, per district id, the order of its encounter cards.
 	Decks map[string][]string `json:"decks,omitempty"`
 }
@@ -98,4 +103,11 @@ type LastRoll struct {
 	Dice      []int  `json:"dice"`
 	Successes int    `json:"successes"`
 	Passed    bool   `json:"passed"`
+}
+
+// PendingCheck is a failed check that the active investigator may still
+// rescue with clues. Then holds the effects to apply after the check.
+type PendingCheck struct {
+	Check content.Effect
+	Then  []content.Effect
 }

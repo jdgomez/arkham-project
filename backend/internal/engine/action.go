@@ -63,6 +63,12 @@ const ActionEndMovement ActionType = "End movement"
 // district's encounter card during Arkham Encounters.
 const ActionEncounter ActionType = "Encounter"
 
+// ActionSpendClue spends one clue to roll one more die on a failed check.
+const ActionSpendClue ActionType = "Spend clue"
+
+// ActionKeepRoll keeps the dice rolled so far and resolves the check.
+const ActionKeepRoll ActionType = "Keep roll"
+
 // ErrActionNotAvailable is returned when an Action is not among the Available
 // Actions of the game.
 var ErrActionNotAvailable = errors.New("action not available")
@@ -80,6 +86,9 @@ var phaseOrder = []Phase{
 
 // AvailableActions lists what the player can do in the game.
 func AvailableActions(loaded content.Content, game Game) []Action {
+	if game.PendingCheck != nil {
+		return []Action{{Type: ActionSpendClue}, {Type: ActionKeepRoll}}
+	}
 	if game.Phase == PhaseUpkeep {
 		return upkeepActions(game)
 	}
@@ -140,6 +149,12 @@ func movementActions(loaded content.Content, game Game) []Action {
 
 // Apply returns the game after the Action. The given game is not changed.
 func Apply(loaded content.Content, game Game, action Action) (Game, error) {
+	return ApplyWith(loaded, game, action, nil)
+}
+
+// ApplyWith is Apply rolling dice with the given source; nil means the game's
+// seeded generator.
+func ApplyWith(loaded content.Content, game Game, action Action, dice Dice) (Game, error) {
 	if !slices.Contains(AvailableActions(loaded, game), action) {
 		return game, ErrActionNotAvailable
 	}
@@ -151,7 +166,9 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 	case ActionMove:
 		next = step(game, action)
 	case ActionEncounter:
-		next, err = encounter(loaded, game)
+		next, err = encounter(loaded, game, dice)
+	case ActionSpendClue, ActionKeepRoll:
+		next, err = continueCheck(loaded, game, action, dice)
 	case ActionDone, ActionEndMovement:
 		next, err = done(game)
 	default:

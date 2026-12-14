@@ -90,7 +90,12 @@ func encounterTurns(count int) []engine.Action {
 	for turn := range count {
 		actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"})
 		actions = append(actions, engine.Action{Type: "End movement"}, engine.Action{Type: "End movement"})
-		actions = append(actions, engine.Action{Type: "Encounter"}, engine.Action{Type: "Encounter"})
+		actions = append(actions, engine.Action{Type: "Encounter"})
+		if turn == 0 {
+			// Mandy's Lore check fails with no dice and she keeps the roll.
+			actions = append(actions, engine.Action{Type: "Keep roll"})
+		}
+		actions = append(actions, engine.Action{Type: "Encounter"})
 		if turn < count-1 {
 			actions = append(actions, engine.Action{Type: "End phase"}, engine.Action{Type: "End phase"})
 		}

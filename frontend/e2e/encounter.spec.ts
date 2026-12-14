@@ -16,7 +16,7 @@ test('the player sees each investigator encounter, its text and the recent event
   await expect(
     events.getByText(/^Mandy Thompson draws miskatonic-u-1: You find an uncommon book/),
   ).toBeVisible();
-  await expect(events.getByText(/^effect not implemented yet: Lore \(-2\) check/)).toBeVisible();
+  await page.getByRole('button', { name: 'Keep roll' }).click();
 
   await page.getByRole('button', { name: 'Encounter' }).click();
   await expect(

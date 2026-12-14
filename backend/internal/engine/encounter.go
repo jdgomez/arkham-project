@@ -34,15 +34,6 @@ func ResolveEntryWith(loaded content.Content, game Game, investigator string, en
 	}
 	game.Investigators = slices.Clone(game.Investigators)
 	game.Events = slices.Clone(game.Events)
-	if dice == nil {
-		dice = func(count int) []int {
-			faces := make([]int, count)
-			for i := range faces {
-				faces[i] = game.randomBelow(dieFaces) + 1
-			}
-			return faces
-		}
-	}
 	applyEffects(&game, sheet, index, entry.Effects, dice)
 	return game
 }
@@ -53,18 +44,37 @@ const (
 	successThreshold = 5
 )
 
+// rollDice rolls count dice with the source, or with the game's seeded
+// generator when the source is nil.
+func rollDice(game *Game, dice Dice, count int) []int {
+	if dice != nil {
+		return dice(count)
+	}
+	faces := make([]int, count)
+	for i := range faces {
+		faces[i] = game.randomBelow(dieFaces) + 1
+	}
+	return faces
+}
+
+// applyEffects applies the effects in order. A failed check the investigator
+// can still rescue with clues stops the run: the check and the effects after
+// it wait in game.PendingCheck.
 func applyEffects(game *Game, sheet content.Investigator, index int, effects []content.Effect, dice Dice) {
-	for _, effect := range effects {
+	queue := slices.Clone(effects)
+	for len(queue) > 0 {
+		effect := queue[0]
+		queue = queue[1:]
 		switch effect.Type {
 		case "pending":
 			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
 		case "check":
-			passed := rollCheck(game, sheet, index, effect, dice)
-			branch := effect.Fail
-			if passed {
-				branch = effect.Pass
+			rollCheck(game, sheet, index, effect, dice)
+			if !game.LastRoll.Passed && game.Investigators[index].Clues > 0 {
+				game.PendingCheck = &PendingCheck{Check: effect, Then: queue}
+				return
 			}
-			applyEffects(game, sheet, index, branch, dice)
+			queue = slices.Concat(checkBranch(effect, game.LastRoll.Passed), queue)
 		default:
 			amount := effect.Amount
 			if effect.Type == "lose" {
@@ -75,26 +85,65 @@ func applyEffects(game *Game, sheet content.Investigator, index int, effects []c
 	}
 }
 
-// rollCheck rolls the skill plus the modifier in dice, records the roll and
-// says whether it reached the required successes.
+func checkBranch(check content.Effect, passed bool) []content.Effect {
+	if passed {
+		return check.Pass
+	}
+	return check.Fail
+}
+
+// rollCheck rolls the skill plus the modifier in dice and records the roll.
 //
 // Rulebook: "Skill Checks" - each 5 or 6 is a success; with 0 or fewer dice
 // the check fails.
-func rollCheck(game *Game, sheet content.Investigator, index int, effect content.Effect, dice Dice) bool {
+func rollCheck(game *Game, sheet content.Investigator, index int, effect content.Effect, dice Dice) {
 	count := skillValue(skillsOf(sheet.Sliders, game.Investigators[index].Sliders), effect.Skill) + effect.Modifier
 	faces := []int{}
 	if count > 0 {
-		faces = dice(count)
+		faces = rollDice(game, dice, count)
 	}
+	game.LastRoll = scoreRoll(effect, effect.Skill, faces)
+}
+
+func scoreRoll(check content.Effect, skill string, faces []int) *LastRoll {
 	successes := 0
 	for _, face := range faces {
 		if face >= successThreshold {
 			successes++
 		}
 	}
-	passed := count > 0 && successes >= effect.Required
-	game.LastRoll = &LastRoll{Skill: effect.Skill, Dice: faces, Successes: successes, Passed: passed}
-	return passed
+	return &LastRoll{Skill: skill, Dice: faces, Successes: successes, Passed: len(faces) > 0 && successes >= check.Required}
+}
+
+// continueCheck resolves a pending check: spending a clue rolls one more die;
+// the check ends when it passes, the clues run out or the player keeps the
+// roll. The investigator is then done with their encounter.
+//
+// Rulebook: "Skill Checks" - after rolling, an investigator may spend clue
+// tokens to roll one extra die each.
+func continueCheck(loaded content.Content, game Game, action Action, dice Dice) (Game, error) {
+	index := slices.IndexFunc(game.Investigators, func(i InvestigatorState) bool { return i.ID == game.Active })
+	sheet, known := loaded.Investigator(game.Active)
+	if index < 0 || !known {
+		return game, fmt.Errorf("continuing check: investigator %q does not exist", game.Active)
+	}
+	game.Investigators = slices.Clone(game.Investigators)
+	game.Events = slices.Clone(game.Events)
+	pending := *game.PendingCheck
+	if action.Type == ActionSpendClue {
+		game.Investigators[index].Clues--
+		faces := append(slices.Clone(game.LastRoll.Dice), rollDice(&game, dice, 1)...)
+		game.LastRoll = scoreRoll(pending.Check, pending.Check.Skill, faces)
+		if !game.LastRoll.Passed && game.Investigators[index].Clues > 0 {
+			return game, nil
+		}
+	}
+	game.PendingCheck = nil
+	applyEffects(&game, sheet, index, slices.Concat(checkBranch(pending.Check, game.LastRoll.Passed), pending.Then), dice)
+	if game.PendingCheck != nil {
+		return game, nil
+	}
+	return done(game)
 }
 
 func skillValue(skills SkillsView, skill string) int {
@@ -162,7 +211,7 @@ func investigatorName(loaded content.Content, id string) string {
 // Rulebook: "Arkham Encounters" - the investigator draws an encounter card of
 // their district and does what the entry of their location says; the card
 // goes back into the deck, which is shuffled.
-func encounter(loaded content.Content, game Game) (Game, error) {
+func encounter(loaded content.Content, game Game, dice Dice) (Game, error) {
 	active, _ := game.investigator(game.Active)
 	district, ok := loaded.DistrictOf(active.Location)
 	if !ok {
@@ -183,9 +232,12 @@ func encounter(loaded content.Content, game Game) (Game, error) {
 			if entry.Location == active.Location {
 				game.Events = append(slices.Clone(game.Events),
 					fmt.Sprintf("%s draws %s: %s", investigatorName(loaded, game.Active), card.ID, entry.Text))
-				game = ResolveEntry(loaded, game, game.Active, entry)
+				game = ResolveEntryWith(loaded, game, game.Active, entry, dice)
 			}
 		}
+	}
+	if game.PendingCheck != nil {
+		return game, nil
 	}
 	return done(game)
 }

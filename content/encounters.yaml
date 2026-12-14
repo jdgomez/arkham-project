@@ -145,7 +145,15 @@
             knowledge of the arcane threat: roll a die and gain that many Clue tokens. If you fail,
             the book consumes your mind and soul: you lose 2 Sanity and 2 Stamina.
           effects:
-            - {type: pending, text: "Lore (-2) check. Pass: roll a die and gain that many Clue tokens. Fail: you lose 2 Sanity and 2 Stamina."}
+            - type: check
+              skill: lore
+              modifier: -2
+              required: 1
+              pass:
+                - {type: pending, text: "Roll a die and gain that many Clue tokens."}
+              fail:
+                - {type: lose, stat: sanity, amount: 2}
+                - {type: lose, stat: stamina, amount: 2}
         - location: science-building
           text: >-
             A professor of Archaeology shows you an artifact he found in an Egyptian pyramid. If you

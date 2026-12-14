@@ -114,6 +114,7 @@ func TestResolveEntryRollsASkillCheck(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			start := demoGame(t)
 			start.Investigators[0].Sliders.LoreLuck = 2 // Mandy's Lore is 3
+			start.Investigators[0].Clues = 0            // a failure resolves at once
 			id := start.Investigators[0].ID
 
 			asked := 0
@@ -148,6 +149,7 @@ func TestResolveEntryFailsACheckWithoutDice(t *testing.T) {
 		Fail: []content.Effect{{Type: "lose", Stat: "sanity", Amount: 1}},
 	}}}
 	start := demoGame(t)
+	start.Investigators[0].Clues = 0 // a failure resolves at once
 
 	got := engine.ResolveEntryWith(loadContent(t), start, start.Investigators[0].ID, check, func(int) []int {
 		t.Error("dice were rolled")
@@ -158,6 +160,100 @@ func TestResolveEntryFailsACheckWithoutDice(t *testing.T) {
 		t.Errorf("last roll = %+v, want a failure with no dice", got.LastRoll)
 	}
 	if got.Investigators[0].Sanity != start.Investigators[0].Sanity-1 {
+		t.Errorf("Sanity = %d, want the failure branch applied", got.Investigators[0].Sanity)
+	}
+}
+
+func clueCheck() content.Entry {
+	return content.Entry{Effects: []content.Effect{{
+		Type: "check", Skill: "lore", Modifier: -2, Required: 1,
+		Pass: []content.Effect{{Type: "gain", Stat: "money", Amount: 1}},
+		Fail: []content.Effect{{Type: "lose", Stat: "sanity", Amount: 1}},
+	}}}
+}
+
+// failedRoll sets up Mandy failing a check with one die (Lore 3, modifier -2)
+// that rolls 3, holding the given clues.
+func failedRoll(t *testing.T, clues int) engine.Game {
+	t.Helper()
+	start := demoGame(t)
+	start.Investigators[0].Sliders.LoreLuck = 2
+	start.Investigators[0].Clues = clues
+	return engine.ResolveEntryWith(loadContent(t), start, start.Investigators[0].ID, clueCheck(),
+		func(int) []int { return []int{3} })
+}
+
+func fixed(faces ...int) engine.Dice { return func(int) []int { return faces } }
+
+// Rulebook: "Skill Checks" - after rolling, spend clue tokens for one extra
+// die each.
+func TestSpendingAClueRollsAnExtraDie(t *testing.T) {
+	loaded := loadContent(t)
+	game := failedRoll(t, 2)
+	if game.LastRoll.Passed {
+		t.Fatalf("the first roll passed: %+v", game.LastRoll)
+	}
+	moneyBefore := game.Investigators[0].Money
+
+	got, err := engine.ApplyWith(loaded, game, engine.Action{Type: "Spend clue"}, fixed(6))
+	if err != nil {
+		t.Fatalf("spend clue: %v", err)
+	}
+
+	want := engine.LastRoll{Skill: "lore", Dice: []int{3, 6}, Successes: 1, Passed: true}
+	if !reflect.DeepEqual(got.LastRoll, &want) {
+		t.Errorf("last roll = %+v, want %+v", got.LastRoll, want)
+	}
+	if got.Investigators[0].Clues != 1 || got.Investigators[0].Money != moneyBefore+1 {
+		t.Errorf("investigator = %+v, want 1 clue left and the pass branch applied", got.Investigators[0])
+	}
+	if got.PendingCheck != nil {
+		t.Errorf("pending check = %+v, want none", got.PendingCheck)
+	}
+}
+
+func TestAFailedCheckWithoutCluesOffersNoSpending(t *testing.T) {
+	game := failedRoll(t, 0)
+
+	for _, action := range engine.AvailableActions(loadContent(t), game) {
+		if action.Type == "Spend clue" || action.Type == "Keep roll" {
+			t.Errorf("action %q offered with 0 clues", action.Type)
+		}
+	}
+	if game.Investigators[0].Sanity != demoGame(t).Investigators[0].Sanity-1 {
+		t.Errorf("Sanity = %d, want the failure branch applied at once", game.Investigators[0].Sanity)
+	}
+}
+
+func TestSpendingTheLastClueWithoutSuccessResolvesTheCheck(t *testing.T) {
+	game := failedRoll(t, 1)
+
+	got, err := engine.ApplyWith(loadContent(t), game, engine.Action{Type: "Spend clue"}, fixed(2))
+	if err != nil {
+		t.Fatalf("spend clue: %v", err)
+	}
+
+	if got.PendingCheck != nil || got.Investigators[0].Clues != 0 || got.LastRoll.Passed {
+		t.Errorf("pending %+v, clues %d, roll %+v; want a resolved failure with 0 clues",
+			got.PendingCheck, got.Investigators[0].Clues, got.LastRoll)
+	}
+	if got.Investigators[0].Sanity != demoGame(t).Investigators[0].Sanity-1 {
+		t.Errorf("Sanity = %d, want the failure branch applied", got.Investigators[0].Sanity)
+	}
+}
+
+func TestKeepingTheRollResolvesTheCheckWithTheDiceSoFar(t *testing.T) {
+	game := failedRoll(t, 2)
+
+	got, err := engine.Apply(loadContent(t), game, engine.Action{Type: "Keep roll"})
+	if err != nil {
+		t.Fatalf("keep roll: %v", err)
+	}
+
+	if got.PendingCheck != nil || got.Investigators[0].Clues != 2 || !slices.Equal(got.LastRoll.Dice, []int{3}) {
+		t.Errorf("pending %+v, clues %d, roll %+v; want the roll kept and 2 clues", got.PendingCheck, got.Investigators[0].Clues, got.LastRoll)
+	}
+	if got.Investigators[0].Sanity != demoGame(t).Investigators[0].Sanity-1 {
 		t.Errorf("Sanity = %d, want the failure branch applied", got.Investigators[0].Sanity)
 	}
 }
