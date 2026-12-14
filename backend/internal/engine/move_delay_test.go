@@ -20,53 +20,75 @@ func delayed(t *testing.T, ids ...string) engine.Game {
 
 // Rulebook: "Arkham Encounters" - an encounter can send the investigator to
 // another area.
-func TestAMoveEffectPutsTheInvestigatorInThatArea(t *testing.T) {
-	game := demoGame(t)
-	if got := stateOfInvestigator(t, game, "mandy-thompson").Location; got != "library" {
-		t.Fatalf("Mandy starts at %q, want %q", got, "library")
+func TestAMoveEffect(t *testing.T) {
+	tests := []struct {
+		name      string
+		to        string
+		wantErr   bool
+		wantAreas [2]string // Mandy, Michael
+	}{
+		{"to an area that exists", "miskatonic-u-streets", false, [2]string{"miskatonic-u-streets", "river-docks"}},
+		{"to an area that does not exist", "nowhere", true, [2]string{}},
 	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := demoGame(t)
 
-	got, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson",
-		[]content.Effect{{Type: content.EffectMove, To: "miskatonic-u-streets"}})
+			got, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson",
+				[]content.Effect{{Type: content.EffectMove, To: test.to}})
 
-	if err != nil {
-		t.Fatalf("ApplyEffects returned error: %v", err)
-	}
-	if loc := stateOfInvestigator(t, got, "mandy-thompson").Location; loc != "miskatonic-u-streets" {
-		t.Errorf("Mandy is at %q, want %q", loc, "miskatonic-u-streets")
-	}
-	if loc := stateOfInvestigator(t, got, "michael-mcglen").Location; loc != "river-docks" {
-		t.Errorf("Michael is at %q, want %q", loc, "river-docks")
-	}
-}
-
-func TestAMoveEffectToAnAreaThatDoesNotExistFails(t *testing.T) {
-	_, err := engine.ApplyEffects(loadContent(t), demoGame(t), "mandy-thompson",
-		[]content.Effect{{Type: content.EffectMove, To: "nowhere"}})
-
-	if err == nil {
-		t.Error("ApplyEffects returned no error, want one")
+			if (err != nil) != test.wantErr {
+				t.Fatalf("ApplyEffects error = %v, want error: %t", err, test.wantErr)
+			}
+			if test.wantErr {
+				return
+			}
+			areas := [2]string{
+				stateOfInvestigator(t, got, "mandy-thompson").Location,
+				stateOfInvestigator(t, got, "michael-mcglen").Location,
+			}
+			if areas != test.wantAreas {
+				t.Errorf("areas of Mandy and Michael = %q, want %q", areas, test.wantAreas)
+			}
+		})
 	}
 }
 
 // Rulebook: "Delayed" - a Delayed investigator loses their next Movement.
-func TestADelayEffectMakesTheInvestigatorDelayed(t *testing.T) {
-	game := demoGame(t)
-	if stateOfInvestigator(t, game, "mandy-thompson").Delayed {
-		t.Fatal("Mandy starts Delayed, want not")
+func TestADelayEffect(t *testing.T) {
+	tests := []struct {
+		name       string
+		before     []string
+		wantAfter  [2]bool // Mandy, Michael
+		wantBefore [2]bool
+	}{
+		{"on an investigator who is not Delayed", nil, [2]bool{true, false}, [2]bool{false, false}},
+		{"on an investigator who is already Delayed", []string{"mandy-thompson"}, [2]bool{true, false}, [2]bool{true, false}},
+		{"while the other investigator is Delayed", []string{"michael-mcglen"}, [2]bool{true, true}, [2]bool{false, true}},
 	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := delayed(t, test.before...)
+			state := func(g engine.Game) [2]bool {
+				return [2]bool{
+					stateOfInvestigator(t, g, "mandy-thompson").Delayed,
+					stateOfInvestigator(t, g, "michael-mcglen").Delayed,
+				}
+			}
+			if got := state(game); got != test.wantBefore {
+				t.Fatalf("Delayed before = %t, want %t", got, test.wantBefore)
+			}
 
-	got, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson",
-		[]content.Effect{{Type: content.EffectDelay}})
+			got, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson",
+				[]content.Effect{{Type: content.EffectDelay}})
 
-	if err != nil {
-		t.Fatalf("ApplyEffects returned error: %v", err)
-	}
-	if !stateOfInvestigator(t, got, "mandy-thompson").Delayed {
-		t.Error("Mandy is not Delayed, want Delayed")
-	}
-	if stateOfInvestigator(t, got, "michael-mcglen").Delayed {
-		t.Error("Michael is Delayed, want not")
+			if err != nil {
+				t.Fatalf("ApplyEffects returned error: %v", err)
+			}
+			if after := state(got); after != test.wantAfter {
+				t.Errorf("Delayed after = %t, want %t", after, test.wantAfter)
+			}
+		})
 	}
 }
 
