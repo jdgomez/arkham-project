@@ -25,8 +25,17 @@ func validParts() parts {
 			{ID: "streets", Name: "Streets", Connections: []string{"library", "docks", "other-streets"}},
 			{ID: "other-streets", Name: "Other Streets", Connections: nil},
 		},
-		investigators: []content.Investigator{{ID: "mandy", Name: "Mandy", StartingLocation: "library"}},
+		investigators: []content.Investigator{validInvestigator()},
 		ancientOnes:   []content.AncientOne{{ID: "azathoth", Name: "Azathoth"}},
+	}
+}
+
+func validInvestigator() content.Investigator {
+	pair := content.SliderPair{{1, 4}, {2, 3}, {3, 2}, {4, 1}}
+	return content.Investigator{
+		ID: "mandy", Name: "Mandy", StartingLocation: "library",
+		Sanity: 5, Stamina: 5, Focus: 2, Money: 6, Clues: 4,
+		Sliders: content.Sliders{SpeedSneak: pair, FightWill: pair, LoreLuck: pair},
 	}
 }
 
@@ -77,6 +86,35 @@ func TestNewFailsOnInvalidContent(t *testing.T) {
 		{"an investigator without name", func(p *parts) { p.investigators[0].Name = "" }, []string{"mandy", "name"}},
 		{"an Ancient One without id", func(p *parts) { p.ancientOnes[0].ID = "" }, []string{"ancient ones", "id"}},
 		{"an Ancient One without name", func(p *parts) { p.ancientOnes[0].Name = "" }, []string{"azathoth", "name"}},
+		{"an investigator with a negative Sanity", func(p *parts) { p.investigators[0].Sanity = -1 }, []string{"mandy", "sanity"}},
+		{"an investigator with a negative Stamina", func(p *parts) { p.investigators[0].Stamina = -1 }, []string{"mandy", "stamina"}},
+		{"an investigator with a negative Focus", func(p *parts) { p.investigators[0].Focus = -1 }, []string{"mandy", "focus"}},
+		{"an investigator with negative money", func(p *parts) { p.investigators[0].Money = -1 }, []string{"mandy", "money"}},
+		{"an investigator with negative clues", func(p *parts) { p.investigators[0].Clues = -1 }, []string{"mandy", "clues"}},
+		{
+			"a Speed/Sneak pair with 3 positions",
+			func(p *parts) { p.investigators[0].Sliders.SpeedSneak = p.investigators[0].Sliders.SpeedSneak[:3] },
+			[]string{"mandy", "speed_sneak", "4"},
+		},
+		{
+			"a Fight/Will pair with 5 positions",
+			func(p *parts) {
+				p.investigators[0].Sliders.FightWill = append(p.investigators[0].Sliders.FightWill, [2]int{5, 0})
+			},
+			[]string{"mandy", "fight_will", "4"},
+		},
+		{
+			"a Lore/Luck pair with no positions",
+			func(p *parts) { p.investigators[0].Sliders.LoreLuck = nil },
+			[]string{"mandy", "lore_luck", "4"},
+		},
+		{
+			"a negative skill in a slider pair",
+			func(p *parts) {
+				p.investigators[0].Sliders.FightWill = content.SliderPair{{0, 5}, {1, 4}, {2, -3}, {3, 2}}
+			},
+			[]string{"mandy", "fight_will"},
+		},
 		{
 			"a location that connects to its street while the street does not connect back",
 			func(p *parts) { p.streets[0].Connections = []string{"docks", "other-streets"} },

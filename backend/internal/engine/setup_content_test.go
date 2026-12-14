@@ -7,6 +7,16 @@ import (
 	"github.com/jdgomez/arkham-project/backend/internal/engine"
 )
 
+// validInvestigator is Mandy with a sheet the content validation accepts.
+func validInvestigator() content.Investigator {
+	pair := content.SliderPair{{1, 4}, {2, 3}, {3, 2}, {4, 1}}
+	return content.Investigator{
+		ID: "mandy", Name: "Mandy", StartingLocation: "library",
+		Sanity: 5, Stamina: 5, Focus: 2, Money: 6, Clues: 4,
+		Sliders: content.Sliders{SpeedSneak: pair, FightWill: pair, LoreLuck: pair},
+	}
+}
+
 // smallContent is content built in Go: one location, one investigator and the
 // given Ancient Ones.
 func smallContent(t *testing.T, ancientOnes ...content.AncientOne) content.Content {
@@ -14,7 +24,7 @@ func smallContent(t *testing.T, ancientOnes ...content.AncientOne) content.Conte
 	loaded, err := content.New(
 		[]content.Area{{ID: "library", Name: "Library", Connections: []string{"streets"}}},
 		[]content.Area{{ID: "streets", Name: "Streets", Connections: []string{"library"}}},
-		[]content.Investigator{{ID: "mandy", Name: "Mandy", StartingLocation: "library"}},
+		[]content.Investigator{validInvestigator()},
 		ancientOnes,
 	)
 	if err != nil {

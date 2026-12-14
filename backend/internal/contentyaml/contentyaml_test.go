@@ -2,6 +2,7 @@ package contentyaml_test
 
 import (
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -98,9 +99,21 @@ func validFiles() fstest.MapFS {
 	return fstest.MapFS{
 		"locations.yaml":     {Data: []byte("- id: library\n  name: Library\n  connections: [streets]\n")},
 		"streets.yaml":       {Data: []byte("- id: streets\n  name: Streets\n  connections: [library]\n")},
-		"investigators.yaml": {Data: []byte("- id: mandy\n  name: Mandy\n  starting_location: library\n")},
+		"investigators.yaml": {Data: []byte(validInvestigatorYAML("starting_location: library"))},
 		"ancient-ones.yaml":  {Data: []byte("- id: azathoth\n  name: Azathoth\n")},
 	}
+}
+
+// validInvestigatorYAML is a valid investigator file with the given line
+// replacing the start of the sheet's first block, so a case can break it.
+func validInvestigatorYAML(startingLocation string) string {
+	return "- id: mandy\n  name: Mandy\n  " + startingLocation + "\n" +
+		"  sanity: 5\n  stamina: 5\n  focus: 2\n  money: 6\n  clues: 4\n" +
+		"  sliders:\n" +
+		"    speed_sneak: [[1, 5], [2, 4], [3, 3], [4, 2]]\n" +
+		"    fight_will: [[0, 5], [1, 4], [2, 3], [3, 2]]\n" +
+		"    lore_luck: [[1, 3], [2, 2], [3, 1], [4, 0]]\n" +
+		"  ability:\n    name: Investigation\n    text: Some text.\n"
 }
 
 func TestLoadAcceptsValidContent(t *testing.T) {
@@ -147,7 +160,7 @@ func TestLoadFailsOnBrokenCrossReferences(t *testing.T) {
 		{
 			"an investigator starting at a location that does not exist",
 			"investigators.yaml",
-			"- id: mandy\n  name: Mandy\n  starting_location: nowhere\n",
+			validInvestigatorYAML("starting_location: nowhere"),
 			[]string{"mandy", "nowhere"},
 		},
 	}
@@ -234,5 +247,46 @@ func TestLoadReportsTheSyntaxErrorOfAnExtraDocument(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "more than one document") {
 		t.Errorf("error = %q, want the real syntax error, not %q", err, "more than one document")
+	}
+}
+
+func TestTheInvestigatorsHaveTheStatsOfTheirSheets(t *testing.T) {
+	loaded := loadAll(t)
+	tests := []struct {
+		id   string
+		want content.Investigator
+	}{
+		{"mandy-thompson", content.Investigator{
+			ID: "mandy-thompson", Name: "Mandy Thompson", StartingLocation: "library",
+			Sanity: 5, Stamina: 5, Focus: 2, Money: 6, Clues: 4,
+			Sliders: content.Sliders{
+				SpeedSneak: content.SliderPair{{1, 5}, {2, 4}, {3, 3}, {4, 2}},
+				FightWill:  content.SliderPair{{0, 5}, {1, 4}, {2, 3}, {3, 2}},
+				LoreLuck:   content.SliderPair{{1, 3}, {2, 2}, {3, 1}, {4, 0}},
+			},
+			Ability: content.Ability{Name: "Investigation", Text: "Any Phase: once per turn, Mandy may use this ability after an investigator " +
+				"(including herself) makes a skill check. The chosen investigator may reroll all dice of that check that did not succeed."},
+		}},
+		{"michael-mcglen", content.Investigator{
+			ID: "michael-mcglen", Name: "Michael McGlen", StartingLocation: "river-docks",
+			Sanity: 3, Stamina: 7, Focus: 1, Money: 8, Clues: 0,
+			Sliders: content.Sliders{
+				SpeedSneak: content.SliderPair{{2, 4}, {3, 3}, {4, 2}, {5, 1}},
+				FightWill:  content.SliderPair{{3, 4}, {4, 3}, {5, 2}, {6, 1}},
+				LoreLuck:   content.SliderPair{{0, 3}, {1, 2}, {2, 1}, {3, 0}},
+			},
+			Ability: content.Ability{Name: "Tough", Text: "Any Phase: Michael reduces all Stamina loss he suffers by 1 (to a minimum of 0)."},
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.id, func(t *testing.T) {
+			got, ok := loaded.Investigator(test.id)
+			if !ok {
+				t.Fatalf("no investigator %q", test.id)
+			}
+			if !reflect.DeepEqual(got, test.want) {
+				t.Errorf("investigator = %+v, want %+v", got, test.want)
+			}
+		})
 	}
 }

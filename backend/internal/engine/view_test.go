@@ -31,7 +31,10 @@ func TestDemoViewShowsTheBoardMandyAndAzathoth(t *testing.T) {
 	if !reflect.DeepEqual(view.Board, wantBoard) {
 		t.Errorf("board = %+v, want %+v", view.Board, wantBoard)
 	}
-	wantInvestigators := []engine.InvestigatorView{{ID: "mandy-thompson", Name: "Mandy Thompson", Location: "library"}}
+	wantInvestigators := []engine.InvestigatorView{
+		{ID: "mandy-thompson", Name: "Mandy Thompson", Location: "library"},
+		{ID: "michael-mcglen", Name: "Michael McGlen", Location: "river-docks"},
+	}
 	if !reflect.DeepEqual(view.Investigators, wantInvestigators) {
 		t.Errorf("investigators = %+v, want %+v", view.Investigators, wantInvestigators)
 	}
