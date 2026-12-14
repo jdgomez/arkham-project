@@ -8,7 +8,7 @@ afterEach(cleanup);
 const passed = {
   investigator: 'michael-mcglen',
   skill: 'will',
-  dice: [5, 5, 2, 6, 2],
+  dice: '5 5 2 6 2'.split(' ').map(Number),
   successes: 3,
   passed: true,
 } as CheckRecord;

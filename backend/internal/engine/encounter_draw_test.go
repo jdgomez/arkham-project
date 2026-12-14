@@ -99,49 +99,25 @@ func TestEachEncounterIsRecordedWithItsInvestigatorLocationAndCard(t *testing.T)
 }
 
 // The entry of the drawn card for the investigator's location is applied to
-// them, and only to them.
+// them, and only to them. The demo game draws "A book in a dark corner" (lose 1
+// Sanity) for Mandy and a Will check for Michael that the seeded dice pass
+// (5, 5, 2, 6, 2), so Michael loses nothing.
 func TestTheDrawnEntryIsAppliedToItsInvestigatorOnly(t *testing.T) {
-	loaded := loadContent(t)
-	for i, id := range []string{"mandy-thompson", "michael-mcglen"} {
-		t.Run(id, func(t *testing.T) {
-			before := intoMovementWithoutShifting(t)
-			before = playOn(t, before, endMovement, endMovement)
+	before := intoMovementWithoutShifting(t)
+	before = playOn(t, before, endMovement, endMovement)
 
-			after := playOn(t, before, drawEncounter, drawEncounter)
+	after := playOn(t, before, drawEncounter, drawEncounter)
 
-			if len(after.Encounters) != 2 {
-				t.Fatalf("encounters = %+v, want 2", after.Encounters)
-			}
-			record := after.Encounters[i]
-			effects := entryEffects(loaded, record)
-			if len(effects) == 0 {
-				t.Fatalf("no effects found for %+v", record)
-			}
-			// The seeded dice of the demo game roll 5, 5, 2, 6, 2 for Michael's check.
-			expected, err := engine.ApplyEffectsWithDice(loaded, &fixedDice{faces: []int{5, 5, 2, 6, 2}}, before, id, effects)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := stateOfInvestigator(t, expected, id)
-			if got := stateOfInvestigator(t, after, id); got != want {
-				t.Errorf("%s = %+v, want %+v", id, got, want)
-			}
-		})
+	mandyBefore := stateOfInvestigator(t, before, "mandy-thompson")
+	wantMandy := mandyBefore
+	wantMandy.Sanity = mandyBefore.Sanity - 1
+	if got := stateOfInvestigator(t, after, "mandy-thompson"); got != wantMandy {
+		t.Errorf("mandy-thompson = %+v, want %+v", got, wantMandy)
 	}
-}
-
-func entryEffects(loaded content.Content, record engine.EncounterRecord) []content.Effect {
-	for _, card := range loaded.Deck(loaded.DistrictOf(record.Location)) {
-		if card.ID != record.Card {
-			continue
-		}
-		for _, entry := range card.Entries {
-			if entry.Location == record.Location {
-				return entry.Effects
-			}
-		}
+	wantMichael := stateOfInvestigator(t, before, "michael-mcglen")
+	if got := stateOfInvestigator(t, after, "michael-mcglen"); got != wantMichael {
+		t.Errorf("michael-mcglen = %+v, want %+v", got, wantMichael)
 	}
-	return nil
 }
 
 func playOn(t *testing.T, game engine.Game, actions ...engine.Action) engine.Game {
