@@ -47,6 +47,9 @@ type Game struct {
 	// PendingCheck is a failed check waiting for the player to spend clues or
 	// keep the roll, nil when none.
 	PendingCheck *PendingCheck `json:"pendingCheck,omitempty"`
+	// AbilityUsed lists the investigators whose once-per-turn ability is spent
+	// this turn.
+	AbilityUsed []string `json:"abilityUsed,omitempty"`
 	// Decks holds, per district id, the order of its encounter cards.
 	Decks map[string][]string `json:"decks,omitempty"`
 }

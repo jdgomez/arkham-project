@@ -115,6 +115,7 @@ func TestResolveEntryRollsASkillCheck(t *testing.T) {
 			start := demoGame(t)
 			start.Investigators[0].Sliders.LoreLuck = 2 // Mandy's Lore is 3
 			start.Investigators[0].Clues = 0            // a failure resolves at once
+			start.AbilityUsed = []string{"mandy-thompson"}
 			id := start.Investigators[0].ID
 
 			asked := 0
@@ -179,6 +180,7 @@ func failedRoll(t *testing.T, clues int) engine.Game {
 	start := demoGame(t)
 	start.Investigators[0].Sliders.LoreLuck = 2
 	start.Investigators[0].Clues = clues
+	start.AbilityUsed = []string{"mandy-thompson"} // isolate the clues from Mandy's re-roll
 	return engine.ResolveEntryWith(loadContent(t), start, start.Investigators[0].ID, clueCheck(),
 		func(int) []int { return []int{3} })
 }
@@ -255,5 +257,136 @@ func TestKeepingTheRollResolvesTheCheckWithTheDiceSoFar(t *testing.T) {
 	}
 	if got.Investigators[0].Sanity != demoGame(t).Investigators[0].Sanity-1 {
 		t.Errorf("Sanity = %d, want the failure branch applied", got.Investigators[0].Sanity)
+	}
+}
+
+// failedRollTwoDice sets up Mandy failing a Lore check with two dice (Lore 3,
+// modifier -1) that roll 3 and 4, holding no clues.
+func failedRollTwoDice(t *testing.T) engine.Game {
+	t.Helper()
+	start := demoGame(t)
+	start.Investigators[0].Sliders.LoreLuck = 2
+	start.Investigators[0].Clues = 0
+	check := clueCheck()
+	check.Effects[0].Modifier = -1
+	return engine.ResolveEntryWith(loadContent(t), start, start.Investigators[0].ID, check,
+		func(int) []int { return []int{3, 4} })
+}
+
+// Mandy's sheet, Investigation: once per turn, after a skill check, re-roll
+// all dice that did not succeed.
+func TestMandysAbilityRerollsTheFailedDice(t *testing.T) {
+	loaded := loadContent(t)
+	game := failedRollTwoDice(t)
+	if game.PendingCheck == nil {
+		t.Fatalf("a failed roll with the ability available did not wait for the player")
+	}
+	moneyBefore := game.Investigators[0].Money
+
+	got, err := engine.ApplyWith(loaded, game, engine.Action{Type: "Re-roll failed dice"}, fixed(5, 6))
+	if err != nil {
+		t.Fatalf("re-roll: %v", err)
+	}
+
+	want := engine.LastRoll{Skill: "lore", Dice: []int{5, 6}, Successes: 2, Passed: true}
+	if !reflect.DeepEqual(got.LastRoll, &want) {
+		t.Errorf("last roll = %+v, want %+v", got.LastRoll, want)
+	}
+	if got.Investigators[0].Money != moneyBefore+1 || got.PendingCheck != nil {
+		t.Errorf("money %d, pending %+v; want the pass branch applied", got.Investigators[0].Money, got.PendingCheck)
+	}
+}
+
+func TestMandysAbilityKeepsTheSuccessesWhenRerolling(t *testing.T) {
+	start := demoGame(t)
+	start.Investigators[0].Sliders.LoreLuck = 2
+	start.Investigators[0].Clues = 0
+	check := clueCheck()
+	check.Effects[0].Modifier = -1
+	check.Effects[0].Required = 2
+	game := engine.ResolveEntryWith(loadContent(t), start, start.Investigators[0].ID, check, fixed(6, 2))
+
+	var rolled int
+	got, err := engine.ApplyWith(loadContent(t), game, engine.Action{Type: "Re-roll failed dice"}, func(n int) []int {
+		rolled = n
+		return []int{5}
+	})
+	if err != nil {
+		t.Fatalf("re-roll: %v", err)
+	}
+
+	if rolled != 1 || !slices.Equal(got.LastRoll.Dice, []int{6, 5}) || !got.LastRoll.Passed {
+		t.Errorf("rolled %d dice, last roll %+v; want only the failed die re-rolled", rolled, got.LastRoll)
+	}
+}
+
+func TestMandysAbilityIsSpentForTheTurn(t *testing.T) {
+	loaded := loadContent(t)
+	game := failedRollTwoDice(t)
+	game, err := engine.ApplyWith(loaded, game, engine.Action{Type: "Re-roll failed dice"}, fixed(1, 2))
+	if err != nil {
+		t.Fatalf("re-roll: %v", err)
+	}
+	if game.PendingCheck != nil {
+		t.Fatalf("pending check %+v after the ability and no clues", game.PendingCheck)
+	}
+
+	// A second failed check in the same turn: no waiting, no re-roll.
+	start := game
+	start.LastRoll = nil
+	again := engine.ResolveEntryWith(loaded, start, start.Investigators[0].ID, clueCheck(), fixed(3))
+	for _, action := range engine.AvailableActions(loaded, again) {
+		if action.Type == "Re-roll failed dice" {
+			t.Errorf("re-roll offered again in the same turn")
+		}
+	}
+
+	// The next turn it is available again.
+	again.PendingCheck = nil
+	again.Phase = engine.PhaseMythos
+	turn2, err := engine.Apply(loaded, again, engine.Action{Type: engine.ActionEndPhase})
+	if err != nil {
+		t.Fatalf("ending the turn: %v", err)
+	}
+	next := engine.ResolveEntryWith(loaded, turn2, turn2.Investigators[0].ID, clueCheck(), fixed(3))
+	if next.PendingCheck == nil {
+		t.Errorf("the ability was not available on the next turn")
+	}
+}
+
+func TestMichaelsAbilityReducesStaminaLosses(t *testing.T) {
+	loaded := loadContent(t)
+	tests := []struct {
+		name   string
+		amount int
+		want   int
+	}{
+		{"loses 3, takes 2", 3, 2},
+		{"loses 1, takes 0", 1, 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			start := demoGame(t)
+			michael := slices.IndexFunc(start.Investigators, func(i engine.InvestigatorState) bool { return i.ID == "michael-mcglen" })
+			entry := content.Entry{Effects: []content.Effect{{Type: "lose", Stat: "stamina", Amount: test.amount}}}
+
+			got := engine.ResolveEntry(loaded, start, "michael-mcglen", entry)
+
+			if lost := start.Investigators[michael].Stamina - got.Investigators[michael].Stamina; lost != test.want {
+				t.Errorf("Michael lost %d Stamina, want %d", lost, test.want)
+			}
+		})
+	}
+}
+
+func TestMichaelsAbilityDoesNotReduceSanityLosses(t *testing.T) {
+	start := demoGame(t)
+	entry := content.Entry{Effects: []content.Effect{{Type: "lose", Stat: "sanity", Amount: 1}}}
+
+	got := engine.ResolveEntry(loadContent(t), start, "michael-mcglen", entry)
+
+	i := slices.IndexFunc(start.Investigators, func(i engine.InvestigatorState) bool { return i.ID == "michael-mcglen" })
+	if got.Investigators[i].Sanity != start.Investigators[i].Sanity-1 {
+		t.Errorf("Sanity = %d, want 1 lost", got.Investigators[i].Sanity)
 	}
 }

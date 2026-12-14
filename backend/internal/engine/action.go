@@ -69,6 +69,10 @@ const ActionSpendClue ActionType = "Spend clue"
 // ActionKeepRoll keeps the dice rolled so far and resolves the check.
 const ActionKeepRoll ActionType = "Keep roll"
 
+// ActionReroll uses Mandy's ability to re-roll the dice of a check that did
+// not succeed.
+const ActionReroll ActionType = "Re-roll failed dice"
+
 // ErrActionNotAvailable is returned when an Action is not among the Available
 // Actions of the game.
 var ErrActionNotAvailable = errors.New("action not available")
@@ -87,7 +91,7 @@ var phaseOrder = []Phase{
 // AvailableActions lists what the player can do in the game.
 func AvailableActions(loaded content.Content, game Game) []Action {
 	if game.PendingCheck != nil {
-		return []Action{{Type: ActionSpendClue}, {Type: ActionKeepRoll}}
+		return pendingCheckActions(game)
 	}
 	if game.Phase == PhaseUpkeep {
 		return upkeepActions(game)
@@ -102,6 +106,19 @@ func AvailableActions(loaded content.Content, game Game) []Action {
 		}
 	}
 	return actions
+}
+
+// pendingCheckActions are the ways to rescue a failed check: a clue for an
+// extra die, Mandy's re-roll, or keeping the roll.
+func pendingCheckActions(game Game) []Action {
+	var actions []Action
+	if active, ok := game.investigator(game.Active); ok && active.Clues > 0 {
+		actions = append(actions, Action{Type: ActionSpendClue})
+	}
+	if canReroll(game) {
+		actions = append(actions, Action{Type: ActionReroll})
+	}
+	return append(actions, Action{Type: ActionKeepRoll})
 }
 
 // upkeepActions are the Actions of the active investigator: each slider step
@@ -167,7 +184,7 @@ func ApplyWith(loaded content.Content, game Game, action Action, dice Dice) (Gam
 		next = step(game, action)
 	case ActionEncounter:
 		next, err = encounter(loaded, game, dice)
-	case ActionSpendClue, ActionKeepRoll:
+	case ActionSpendClue, ActionKeepRoll, ActionReroll:
 		next, err = continueCheck(loaded, game, action, dice)
 	case ActionDone, ActionEndMovement:
 		next, err = done(game)
@@ -245,6 +262,7 @@ func endPhase(game Game) (Game, error) {
 	next := current + 1
 	if next == len(phaseOrder) {
 		game.Turn++
+		game.AbilityUsed = nil
 		next = 0
 		if order := playerOrder(game); len(order) > 1 {
 			game.FirstPlayer = order[1]

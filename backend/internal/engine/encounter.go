@@ -70,19 +70,29 @@ func applyEffects(game *Game, sheet content.Investigator, index int, effects []c
 			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
 		case "check":
 			rollCheck(game, sheet, index, effect, dice)
-			if !game.LastRoll.Passed && game.Investigators[index].Clues > 0 {
+			if !game.LastRoll.Passed && (game.Investigators[index].Clues > 0 || canReroll(*game)) {
 				game.PendingCheck = &PendingCheck{Check: effect, Then: queue}
 				return
 			}
 			queue = slices.Concat(checkBranch(effect, game.LastRoll.Passed), queue)
 		default:
-			amount := effect.Amount
-			if effect.Type == "lose" {
-				amount = -amount
-			}
-			applyChange(&game.Investigators[index], sheet, effect.Stat, amount)
+			applyChange(&game.Investigators[index], sheet, effect.Stat, signedAmount(sheet, effect))
 		}
 	}
+}
+
+// signedAmount is the change a gain or lose effect makes; Michael's Tough
+// reduces each Stamina loss by 1, to a minimum of 0.
+//
+// Rulebook: Michael McGlen - reduces all Stamina losses he suffers by 1.
+func signedAmount(sheet content.Investigator, effect content.Effect) int {
+	if effect.Type != "lose" {
+		return effect.Amount
+	}
+	if effect.Stat == "stamina" && sheet.ID == michaelID {
+		return -max(effect.Amount-toughReduction, 0)
+	}
+	return -effect.Amount
 }
 
 func checkBranch(check content.Effect, passed bool) []content.Effect {
@@ -130,13 +140,19 @@ func continueCheck(loaded content.Content, game Game, action Action, dice Dice) 
 	game.Investigators = slices.Clone(game.Investigators)
 	game.Events = slices.Clone(game.Events)
 	pending := *game.PendingCheck
-	if action.Type == ActionSpendClue {
+	switch action.Type {
+	case ActionSpendClue:
 		game.Investigators[index].Clues--
 		faces := append(slices.Clone(game.LastRoll.Dice), rollDice(&game, dice, 1)...)
 		game.LastRoll = scoreRoll(pending.Check, pending.Check.Skill, faces)
-		if !game.LastRoll.Passed && game.Investigators[index].Clues > 0 {
-			return game, nil
-		}
+	case ActionReroll:
+		game.AbilityUsed = append(slices.Clone(game.AbilityUsed), mandyID)
+		faces := slices.DeleteFunc(slices.Clone(game.LastRoll.Dice), func(face int) bool { return face < successThreshold })
+		failed := len(game.LastRoll.Dice) - len(faces)
+		game.LastRoll = scoreRoll(pending.Check, pending.Check.Skill, append(faces, rollDice(&game, dice, failed)...))
+	}
+	if action.Type != ActionKeepRoll && !game.LastRoll.Passed && (game.Investigators[index].Clues > 0 || canReroll(game)) {
+		return game, nil
 	}
 	game.PendingCheck = nil
 	applyEffects(&game, sheet, index, slices.Concat(checkBranch(pending.Check, game.LastRoll.Passed), pending.Then), dice)
@@ -144,6 +160,26 @@ func continueCheck(loaded content.Content, game Game, action Action, dice Dice) 
 		return game, nil
 	}
 	return done(game)
+}
+
+// The investigators whose sheet abilities the engine applies.
+const (
+	mandyID   = "mandy-thompson"
+	michaelID = "michael-mcglen"
+	// toughReduction is how much Michael's Tough cuts each Stamina loss.
+	toughReduction = 1
+)
+
+// canReroll says whether Mandy's Investigation can be used on the last roll:
+// she is in the game, has not used it this turn, and some die did not succeed.
+//
+// Rulebook: Mandy Thompson - once per turn, after a skill check, re-roll all
+// dice that did not succeed.
+func canReroll(game Game) bool {
+	if _, ok := game.investigator(mandyID); !ok || slices.Contains(game.AbilityUsed, mandyID) || game.LastRoll == nil {
+		return false
+	}
+	return slices.ContainsFunc(game.LastRoll.Dice, func(face int) bool { return face < successThreshold })
 }
 
 func skillValue(skills SkillsView, skill string) int {
