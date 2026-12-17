@@ -32,6 +32,7 @@ Derive the areas from the repo layout at audit time, so new directories get cove
 
 1. List the top-level directories and the packages or folders under each source root (`git ls-files | cut -d/ -f1-3 | sort -u` is a start). Every tracked directory with code, content, tests, build or CI files belongs to exactly one area.
 2. Group by layer, one area per cohesive unit. A big package (the engine) is split by theme, and its tests are their own area. Small related directories share an area.
+   Documentation (`docs/`, `SESSION0.md`, `CLAUDE.md`, `.claude/skills/`) is read as context and does not form an area of its own: check it only for coherence with the D-records and the code, and report stale or contradicting docs as findings in the cross-cutting area (`XC`).
 3. Give each area a short upper-case prefix (2-4 letters) and number findings `PREFIX-01`, `PREFIX-02`, ... in order, never reused. The areas of the 2026-12 audit are the reference; keep their prefixes when the area still exists and pick new ones for new areas:
    - `ENG` engine (`ENGT` engine tests), `CNT` content and content loading, `API` HTTP layer, games store and entry points, `FE` front-end source, `E2E` end-to-end tests, `OPS` Makefile, CI, tools and agent flow config.
    - `XC` cross-cutting patterns that span areas (always last).
@@ -62,7 +63,7 @@ Work area by area. After the last area, write the cross-cutting section (`XC`): 
 - **Priority:** P2
 ```
 
-- **Category:** one or more labels, comma separated: `correctness`, `latent bug`, `duplication`, `consistency`, `refactor`, `hidden coupling`, `error handling`, `dead code`, `test design`, `decision-review`, `question for the owner`. Add a label only if the area needs it. The summary counts come from these lines.
+- **Category:** one or more labels, comma separated: `correctness`, `latent bug`, `duplication`, `consistency`, `refactor`, `hidden coupling`, `error handling`, `dead code`, `test design`, `decision-review`, `question for the owner`. The list is closed: use only these labels, no others (all of them are kept, since each has been needed by a past audit; a finding with no fitting label is a sign to split it or to ask the owner). The summary counts come from these lines.
 - **Locations:** `file:line` or `file:line-line`, repo-relative, all verified at the audited commit.
 - **Effort:** S (a small change, about one pull request of a few files), M (several files or a design choice), L (cross-cutting or a migration).
 - **Priority (severity):** P1 must (blocks play, loses data or breaks a recorded decision today), P2 should (will slow or endanger the next milestone), P3 could (small improvement).
@@ -82,9 +83,9 @@ A reviewer validates the report afterwards. The first audit needed two fix round
 
 1. **Every `file:line` points at what the text says.** Open each location and read that exact line, not a neighbouring one. For ranges, check both ends. Re-check after any edit of the report.
 2. **Usage and caller claims are verified by grep over production code and tests**, separately. Claims such as "only called from tests", "no caller outside the package", "unused" or "N callers" need the grep and its result in front of you; state the scope of the claim (production, tests, or both).
-3. **Every number is recomputed.** Count the findings per priority from the `Priority` lines and the labels from the `Category` lines (`grep -c`), and compare with the executive summary. Every finding ID listed in the summary, the Top 10 or an XC section exists as a heading; every heading is accounted for in the counts. Counts of occurrences in a finding (calls, clones, files) are recounted with grep.
+3. **Every number is recomputed.** Count the findings per priority from the `Priority` lines and the labels from the `Category` lines (`grep -c`), and compare with the executive summary. Every finding ID listed in the summary, the Top 10 or an XC section exists as a heading; every heading is accounted for in the counts. Counts of occurrences in a finding (calls, clones, files) are recounted with grep. The summary's list of owner questions is exactly the set of findings categorised `decision-review` or `question for the owner`: no more, no fewer.
 4. **Severity is not overstated** (see above): re-read each P1 and P2 and ask whether it depends on an undecided rule or only on a future change.
-5. **Top 10 reasons agree with the list.** Each excluded high-value finding has a reason that is true (for example, "waits for the owner's decision" only if a decision is really pending), and nothing in the list contradicts the findings' own priority and effort.
+5. **Top 10 reasons agree with the list.** Each excluded high-value finding has a reason that is true (for example, "waits for the owner's decision" only if a decision is really pending), and nothing in the list contradicts the findings' own priority and effort. A `decision-review` finding is in the Top 10 only if its fix does not depend on the owner's answer; otherwise it is excluded, with that reason.
 6. **Verbs are precise.** Shuffle is not reshuffle, copy is not clone, pause is not stop, a reference is not a copy. Use the code's or the rulebook's term.
 7. **Titles' numbers match the evidence.** A title that says "after 1000 encounters", "three times" or "twice" must agree with the evidence and the locations of that finding.
 8. **No code or file other than the report changed**: `git status` shows nothing tracked modified. The report is ignored by git, so it never appears there; do not force-add it.
