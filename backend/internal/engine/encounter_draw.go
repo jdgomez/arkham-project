@@ -77,17 +77,7 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 		return game, fmt.Errorf("drawing encounter: the deck of %q is empty", district)
 	}
 	cardID := deck[0]
-	var entry content.EncounterEntry
-	for _, card := range loaded.Deck(district) {
-		if card.ID != cardID {
-			continue
-		}
-		for _, candidate := range card.Entries {
-			if candidate.Location == state.Location {
-				entry = candidate
-			}
-		}
-	}
+	entry := entryFor(loaded, district, cardID, state.Location)
 	// The shuffle depends on the seed and on how many encounters came before.
 	shuffle(deck, rand.New(rand.NewPCG(uint64(game.Seed), uint64(len(game.Encounters))+reshuffleStream)))
 	game.Decks = maps.Clone(game.Decks)
@@ -100,20 +90,76 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 		name = sheet.Name
 	}
 	game.Events = append(slices.Clone(game.Events), name+" draws: "+entry.Text)
-	for _, effect := range entry.Effects {
-		switch effect.Type {
-		case content.EffectGain:
-			game.Events = append(game.Events, fmt.Sprintf("%s: gain %d %s", name, effect.Amount, statName(effect.Stat)))
-		case content.EffectLose:
-			game.Events = append(game.Events, fmt.Sprintf("%s: lose %d %s", name, effect.Amount, statName(effect.Stat)))
-		}
-	}
+	game.Events = append(game.Events, plainEffectEvents(name, entry.Effects)...)
 	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
-	game, err := ApplyEffectsWithDice(loaded, dice, game, state.ID, entry.Effects)
+	game, err := BeginEffects(loaded, dice, game, state.ID, entry.Effects)
 	if err != nil {
 		return game, err
 	}
 	game.Rolls = dice.rolled
+	if game.Choice != nil {
+		return game, nil
+	}
+	return advanceWhenNobodyEncounters(loaded, game), nil
+}
+
+// resumeCheckOf settles the check that waits with the game's seeded dice and
+// goes on with the encounters.
+func resumeCheckOf(loaded content.Content, game Game, useAbility bool) (Game, error) {
+	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
+	game, err := ResumeCheck(loaded, dice, game, useAbility)
+	if err != nil {
+		return game, err
+	}
+	game.Rolls = dice.rolled
+	if game.Pending != nil {
+		return game, nil
+	}
+	return advanceWhenNobodyEncounters(loaded, game), nil
+}
+
+// entryFor is what the card says for the location of its district.
+func entryFor(loaded content.Content, district, cardID, location string) content.EncounterEntry {
+	for _, card := range loaded.Deck(district) {
+		if card.ID != cardID {
+			continue
+		}
+		for _, candidate := range card.Entries {
+			if candidate.Location == location {
+				return candidate
+			}
+		}
+	}
+	return content.EncounterEntry{}
+}
+
+// plainEffectEvents names the gains and losses of an entry for the view.
+func plainEffectEvents(name string, effects []content.Effect) []string {
+	var events []string
+	for _, effect := range effects {
+		switch effect.Type {
+		case content.EffectGain:
+			events = append(events, fmt.Sprintf("%s: gain %d %s", name, effect.Amount, statName(effect.Stat)))
+		case content.EffectLose:
+			events = append(events, fmt.Sprintf("%s: lose %d %s", name, effect.Amount, statName(effect.Stat)))
+		}
+	}
+	return events
+}
+
+// spendClueOf runs a clue Action on the pending check with the game's seeded
+// dice; once the check is settled during Arkham Encounters, the phase goes on
+// if nobody is left to draw.
+func spendClueOf(loaded content.Content, game Game, step func(content.Content, Dice, Game) (Game, error)) (Game, error) {
+	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
+	game, err := step(loaded, dice, game)
+	if err != nil {
+		return game, err
+	}
+	game.Rolls = dice.rolled
+	if game.Pending != nil || game.Choice != nil || game.Phase != PhaseArkhamEncounters {
+		return game, nil
+	}
 	return advanceWhenNobodyEncounters(loaded, game), nil
 }
 
@@ -123,7 +169,7 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 // Rulebook: "Turn Sequence" - each phase is resolved investigator by
 // investigator; the next phase begins after the last one.
 func advanceWhenNobodyEncounters(loaded content.Content, game Game) Game {
-	if _, ok := nextToEncounter(loaded, game); ok {
+	if _, ok := nextToEncounter(loaded, game); ok || game.Pending != nil || game.Choice != nil {
 		return game
 	}
 	game.Phase = PhaseOtherWorldEncounters

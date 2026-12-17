@@ -42,9 +42,9 @@ func TestEndingPhasesAdvancesTurnAfterTurn(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var actions []engine.Action
-			for range test.turns {
+			for turn := 1; turn <= test.turns; turn++ {
 				actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"})
-				actions = append(actions, restOfTurn()...)
+				actions = append(actions, restOfTurnNumber(turn)...)
 			}
 
 			game := play(t, actions...)
@@ -57,39 +57,42 @@ func TestEndingPhasesAdvancesTurnAfterTurn(t *testing.T) {
 	}
 }
 
-// Scenario on the demo seed: standing still in the Library, Mandy draws "lose 1
-// Sanity" on turn 24 with Sanity already at 1 and 4 clues.
-func TestDemoSeedDrivesMandyInsaneOnTurn24(t *testing.T) {
+// Scenario on the demo seed: Michael's Speed check at the River Docks fails on
+// turns 2, 9 and 11, and each time the roll is kept and he loses 1 Sanity. On
+// turn 11 that takes his Sanity from 1 to 0, so he is driven insane.
+func TestDemoSeedDrivesMichaelInsaneOnTurn11(t *testing.T) {
 	var actions []engine.Action
-	for range 23 {
-		actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"})
-		actions = append(actions, restOfTurn()...)
+	for turn := 1; turn <= 10; turn++ {
+		actions = append(actions, done, done)
+		switch turn {
+		case 1:
+			actions = append(actions, restOfTurn()...)
+		case 3, 4, 5, 6, 7, 8, 10:
+			actions = append(actions, restOfTurnWith(1)...)
+		case 2:
+			actions = append(actions, restOfTurnTwo()...)
+		case 9:
+			actions = append(actions, endMovement, endMovement, drawEncounter, keepRoll, endPhase, endPhase)
+		}
 	}
-	actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"},
-		endMovement, endMovement, drawEncounter) // Michael draws first on turn 24
+	actions = append(actions, done, done, endMovement, endMovement, drawEncounter)
 	before := play(t, actions...)
-	mandyBefore := stateOfInvestigator(t, before, "mandy-thompson")
-	if before.Turn != 24 || mandyBefore.Sanity != 1 || mandyBefore.Clues != 4 {
-		t.Fatalf("precondition: turn %d, Mandy Sanity %d and %d clues; want turn 24, Sanity 1, 4 clues",
-			before.Turn, mandyBefore.Sanity, mandyBefore.Clues)
+	michaelBefore := stateOfInvestigator(t, before, "michael-mcglen")
+	if before.Turn != 11 || before.Pending == nil || michaelBefore.Sanity != 1 {
+		t.Fatalf("precondition: turn %d, pending %v, Michael Sanity %d; want turn 11, a pending check, Sanity 1",
+			before.Turn, before.Pending, michaelBefore.Sanity)
 	}
 
-	got, err := engine.Apply(loadContent(t), before, drawEncounter)
+	got, err := engine.Apply(loadContent(t), before, keepRoll)
 
 	if err != nil {
 		t.Fatalf("Apply returned error: %v", err)
 	}
-	mandy := stateOfInvestigator(t, got, "mandy-thompson")
-	if mandy.Sanity != 1 || mandy.Clues != 2 || mandy.Location != "library" {
-		t.Errorf("Mandy = Sanity %d, %d clues at %q; want Sanity 1, 2 clues at library",
-			mandy.Sanity, mandy.Clues, mandy.Location)
+	michael := stateOfInvestigator(t, got, "michael-mcglen")
+	if michael.Sanity != 1 || michael.Location != "river-docks" {
+		t.Errorf("Michael = Sanity %d at %q; want Sanity 1 at river-docks", michael.Sanity, michael.Location)
 	}
-	want := []string{
-		"Mandy Thompson draws: A book in a dark corner of the library whispers terrible things to you. You lose 1 Sanity.",
-		"Mandy Thompson: lose 1 Sanity",
-		"Mandy Thompson: driven insane",
-	}
-	if !reflect.DeepEqual(got.Events, want) {
+	if want := []string{"Michael McGlen: driven insane"}; !reflect.DeepEqual(got.Events, want) {
 		t.Errorf("events = %q, want %q", got.Events, want)
 	}
 }

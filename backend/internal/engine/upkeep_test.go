@@ -187,7 +187,6 @@ func TestEachInvestigatorHasTheirOwnFocus(t *testing.T) {
 // passes to the next investigator.
 func TestTheFirstPlayerPassesOnAtTheEndOfMythos(t *testing.T) {
 	// Done, Done, then End movement twice, then End phase for Arkham, Other World and Mythos.
-	turn := append([]engine.Action{done, done}, restOfTurn()...)
 	tests := []struct {
 		name       string
 		turns      int
@@ -201,8 +200,9 @@ func TestTheFirstPlayerPassesOnAtTheEndOfMythos(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var actions []engine.Action
-			for range test.turns {
-				actions = append(actions, turn...)
+			for turn := 1; turn <= test.turns; turn++ {
+				actions = append(actions, done, done)
+				actions = append(actions, restOfTurnNumber(turn)...)
 			}
 			game := play(t, actions...)
 

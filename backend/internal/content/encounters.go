@@ -28,6 +28,9 @@ const (
 	EffectLose    EffectType = "lose"
 	EffectPending EffectType = "pending"
 	EffectCheck   EffectType = "check"
+	EffectChoice  EffectType = "choice"
+	EffectMove    EffectType = "move"
+	EffectDelay   EffectType = "delay"
 )
 
 // Skill names a skill an effect can check.
@@ -60,6 +63,12 @@ type Effect struct {
 	Required  int      `json:"required,omitempty" yaml:"required"`
 	OnSuccess []Effect `json:"onSuccess,omitempty" yaml:"on_success"`
 	OnFailure []Effect `json:"onFailure,omitempty" yaml:"on_failure"`
+
+	To string `json:"to,omitempty" yaml:"to"`
+
+	Cost      int      `json:"cost,omitempty" yaml:"cost"`
+	OnAccept  []Effect `json:"onAccept,omitempty" yaml:"on_accept"`
+	OnDecline []Effect `json:"onDecline,omitempty" yaml:"on_decline"`
 }
 
 // EncounterEntry is what a card says for one location of its district.
@@ -104,7 +113,7 @@ func (c Content) WithEncounters(districtOf map[string]string, cards []EncounterC
 			return Content{}, fmt.Errorf("encounter cards: duplicate id %q", card.ID)
 		}
 		seen[card.ID] = true
-		if err := validateCard(card, districts); err != nil {
+		if err := c.validateCard(card, districts); err != nil {
 			return Content{}, err
 		}
 	}
@@ -134,7 +143,7 @@ func (c Content) districtLocations(districtOf map[string]string) (map[string][]s
 // street, or a location without encounters).
 func (c Content) DistrictOf(location string) string { return c.districtOf[location] }
 
-func validateCard(card EncounterCard, districts map[string][]string) error {
+func (c Content) validateCard(card EncounterCard, districts map[string][]string) error {
 	locations, ok := districts[card.District]
 	if !ok {
 		return fmt.Errorf("encounter card %q: district %q has no locations", card.ID, card.District)
@@ -150,15 +159,61 @@ func validateCard(card EncounterCard, districts map[string][]string) error {
 			return fmt.Errorf("encounter card %q: entry for %q has no text", card.ID, entry.Location)
 		}
 		covered[entry.Location] = true
-		for _, effect := range entry.Effects {
-			if err := validateEffect(effect); err != nil {
-				return fmt.Errorf("encounter card %q, entry for %q: %w", card.ID, entry.Location, err)
-			}
+		if err := validateEffects(entry.Effects); err != nil {
+			return fmt.Errorf("encounter card %q, entry for %q: %w", card.ID, entry.Location, err)
+		}
+		if err := c.validateMoves(entry.Effects); err != nil {
+			return fmt.Errorf("encounter card %q, entry for %q: %w", card.ID, entry.Location, err)
 		}
 	}
 	for _, location := range locations {
 		if !covered[location] {
 			return fmt.Errorf("encounter card %q: no entry for %q of district %q", card.ID, location, card.District)
+		}
+	}
+	return nil
+}
+
+// validateEffects checks a list of effects. A choice must be the last of its
+// list: the player decides it before anything after it could happen. The same
+// holds for a choice nested in the branches of an effect: nothing may follow an
+// effect that contains one.
+func validateEffects(effects []Effect) error {
+	for i, effect := range effects {
+		if i != len(effects)-1 && containsChoice(effect) {
+			return errors.New("a choice must be the last effect of its list, and no effect with a choice in its branches may be followed by another")
+		}
+		if err := validateEffect(effect); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// containsChoice says whether the effect is a choice or has one in any of its
+// branches, at any depth.
+func containsChoice(effect Effect) bool {
+	if effect.Type == EffectChoice {
+		return true
+	}
+	for _, branch := range [][]Effect{effect.OnSuccess, effect.OnFailure, effect.OnAccept, effect.OnDecline} {
+		if slices.ContainsFunc(branch, containsChoice) {
+			return true
+		}
+	}
+	return false
+}
+
+func validateChoice(effect Effect) error {
+	if effect.Text == "" {
+		return errors.New("choice has no text")
+	}
+	if effect.Cost < 0 {
+		return fmt.Errorf("choice has a negative cost, %d", effect.Cost)
+	}
+	for _, branch := range [][]Effect{effect.OnAccept, effect.OnDecline} {
+		if err := validateEffects(branch); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -179,8 +234,31 @@ func validateEffect(effect Effect) error {
 		}
 	case EffectCheck:
 		return validateCheck(effect)
+	case EffectChoice:
+		return validateChoice(effect)
+	case EffectMove:
+		if effect.To == "" {
+			return errors.New("move has no target area")
+		}
+	case EffectDelay:
 	default:
 		return fmt.Errorf("unknown effect type %q", effect.Type)
+	}
+	return nil
+}
+
+// validateMoves checks that every move, including those inside branches, goes
+// to an area of the board.
+func (c Content) validateMoves(effects []Effect) error {
+	for _, effect := range effects {
+		if effect.Type == EffectMove && !slices.ContainsFunc(c.areas, func(a Area) bool { return a.ID == effect.To }) {
+			return fmt.Errorf("move to %q, which is not an area", effect.To)
+		}
+		for _, branch := range [][]Effect{effect.OnSuccess, effect.OnFailure, effect.OnAccept, effect.OnDecline} {
+			if err := c.validateMoves(branch); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -219,6 +297,8 @@ func pendingTexts(effects []Effect) []string {
 		}
 		texts = append(texts, pendingTexts(effect.OnSuccess)...)
 		texts = append(texts, pendingTexts(effect.OnFailure)...)
+		texts = append(texts, pendingTexts(effect.OnAccept)...)
+		texts = append(texts, pendingTexts(effect.OnDecline)...)
 	}
 	return texts
 }
@@ -231,10 +311,8 @@ func validateCheck(effect Effect) error {
 		return fmt.Errorf("check of %s needs required successes of at least 1, has %d", effect.Skill, effect.Required)
 	}
 	for _, branch := range [][]Effect{effect.OnSuccess, effect.OnFailure} {
-		for _, inner := range branch {
-			if err := validateEffect(inner); err != nil {
-				return err
-			}
+		if err := validateEffects(branch); err != nil {
+			return err
 		}
 	}
 	return nil

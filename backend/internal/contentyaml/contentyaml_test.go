@@ -334,7 +334,8 @@ func TestTheInvestigatorsHaveTheStatsOfTheirSheets(t *testing.T) {
 				LoreLuck:   content.SliderPair{{1, 3}, {2, 2}, {3, 1}, {4, 0}},
 			},
 			Ability: content.Ability{Name: "Investigation", Text: "Any Phase: once per turn, Mandy may use this ability after an investigator " +
-				"(including herself) makes a skill check. The chosen investigator may reroll all dice of that check that did not succeed."},
+				"(including herself) makes a skill check. The chosen investigator may reroll all dice of that check that did not succeed.",
+				Rule: content.AbilityRerollFailedDice},
 		}},
 		{"michael-mcglen", content.Investigator{
 			ID: "michael-mcglen", Name: "Michael McGlen", StartingLocation: "river-docks",
@@ -344,7 +345,8 @@ func TestTheInvestigatorsHaveTheStatsOfTheirSheets(t *testing.T) {
 				FightWill:  content.SliderPair{{3, 4}, {4, 3}, {5, 2}, {6, 1}},
 				LoreLuck:   content.SliderPair{{0, 3}, {1, 2}, {2, 1}, {3, 0}},
 			},
-			Ability: content.Ability{Name: "Tough", Text: "Any Phase: Michael reduces all Stamina loss he suffers by 1 (to a minimum of 0)."},
+			Ability: content.Ability{Name: "Tough", Text: "Any Phase: Michael reduces all Stamina loss he suffers by 1 (to a minimum of 0).",
+				Rule: content.AbilityReduceStaminaLoss},
 		}},
 	}
 	for _, test := range tests {
@@ -403,6 +405,12 @@ func TestEncounterEntriesCarryTheTextsAndEffectsOfThePhotos(t *testing.T) {
 		Type: content.EffectCheck, Skill: content.SkillWill, Modifier: 1, Required: 1,
 		OnFailure: []content.Effect{{Type: content.EffectPending, Text: docksText}},
 	}
+	// Pay $4 or go to the street.
+	libraryLateFees := content.Effect{
+		Type: content.EffectChoice, Cost: 4, OnAccept: []content.Effect{},
+		Text:      "You owe $4 in late fees for overdue borrowed books. Pay them or go to the street!",
+		OnDecline: []content.Effect{{Type: content.EffectMove, To: "miskatonic-u-streets"}},
+	}
 	tests := []struct {
 		card, location string
 		textHas        string
@@ -415,7 +423,7 @@ func TestEncounterEntriesCarryTheTextsAndEffectsOfThePhotos(t *testing.T) {
 		{"miskatonic-u-5", "library", "whispers terrible things", []content.Effect{lose(content.StatSanity, 1)}},
 		{"merchant-district-1", "river-docks", "arrested and taken to the Police Station", nil},
 		{"miskatonic-u-2", "library", "Abigail Foreman", nil},
-		{"miskatonic-u-3", "library", "late fees", nil},
+		{"miskatonic-u-3", "library", "late fees", []content.Effect{libraryLateFees}},
 	}
 	loaded := loadAll(t)
 	for _, test := range tests {
@@ -457,13 +465,13 @@ func findEntry(t *testing.T, loaded content.Content, cardID, location string) co
 func TestThePendingEffectsOfTheContent(t *testing.T) {
 	want := []string{
 		"merchant-district-1/river-docks", "merchant-district-1/the-unnamable", "merchant-district-1/unvisited-isle",
-		"merchant-district-2/river-docks", "merchant-district-2/the-unnamable", "merchant-district-2/unvisited-isle",
+		"merchant-district-2/the-unnamable", "merchant-district-2/unvisited-isle",
 		"merchant-district-3/river-docks", "merchant-district-3/the-unnamable",
 		"merchant-district-4/river-docks", "merchant-district-4/the-unnamable", "merchant-district-4/unvisited-isle",
 		"merchant-district-5/river-docks", "merchant-district-5/the-unnamable", "merchant-district-5/unvisited-isle",
 		"miskatonic-u-1/administration", "miskatonic-u-1/library", "miskatonic-u-1/science-building",
 		"miskatonic-u-2/administration", "miskatonic-u-2/library", "miskatonic-u-2/science-building",
-		"miskatonic-u-3/administration", "miskatonic-u-3/library", "miskatonic-u-3/science-building",
+		"miskatonic-u-3/administration", "miskatonic-u-3/science-building",
 		"miskatonic-u-4/library", "miskatonic-u-4/science-building",
 		"miskatonic-u-5/administration", "miskatonic-u-5/science-building",
 	}

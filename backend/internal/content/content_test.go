@@ -116,6 +116,11 @@ func TestNewFailsOnInvalidContent(t *testing.T) {
 			[]string{"mandy", "fight_will"},
 		},
 		{
+			"an ability with a rule the engine does not know",
+			func(p *parts) { p.investigators[0].Ability.Rule = "fly-away" },
+			[]string{"mandy", "ability", "fly-away"},
+		},
+		{
 			"a location that connects to its street while the street does not connect back",
 			func(p *parts) { p.streets[0].Connections = []string{"docks", "other-streets"} },
 			[]string{"library", "streets", "back"},

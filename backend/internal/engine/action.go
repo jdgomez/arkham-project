@@ -31,6 +31,20 @@ const ActionEndMovement ActionType = "End movement"
 // Encounter during Arkham Encounters.
 const ActionEncounter ActionType = "Draw encounter"
 
+// ActionAccept takes up the choice an encounter offers; it costs what the
+// choice says.
+const ActionAccept ActionType = "Accept"
+
+// ActionDecline turns down the choice an encounter offers.
+const ActionDecline ActionType = "Decline"
+
+// ActionSpendClue spends one clue of the investigator whose check just failed
+// to roll one more die.
+const ActionSpendClue ActionType = "Spend clue"
+
+// ActionStopSpending keeps the dice rolled so far and resolves the check.
+const ActionStopSpending ActionType = "Stop spending clues"
+
 // Slider names a slider pair of an investigator sheet.
 type Slider string
 
@@ -76,6 +90,12 @@ var phaseOrder = []Phase{
 
 // AvailableActions lists what the player can do in the game.
 func AvailableActions(loaded content.Content, game Game) []Action {
+	if game.Pending != nil {
+		return pendingActions(loaded, game)
+	}
+	if game.Choice != nil {
+		return choiceActions(game)
+	}
 	if game.Phase == PhaseUpkeep && game.Active != "" {
 		return upkeepActions(game)
 	}
@@ -97,7 +117,17 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 	}
 	// The view carries the events since the player's last Action, so each
 	// Action starts from none.
+	original := game
 	game.Events = nil
+	next, err := step(loaded, game, action)
+	if err != nil {
+		return original, err
+	}
+	return next, nil
+}
+
+// step carries out an available Action on the game.
+func step(loaded content.Content, game Game, action Action) (Game, error) {
 	switch action.Type {
 	case ActionShiftSlider:
 		return shiftSlider(game, action), nil
@@ -107,8 +137,16 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 		return endMovementOf(loaded, game)
 	case ActionEncounter:
 		return drawEncounterOf(loaded, game)
+	case ActionAccept, ActionDecline:
+		return resolveChoice(loaded, game, action)
+	case ActionUseAbility, ActionKeepRoll:
+		return resumeCheckOf(loaded, game, action.Type == ActionUseAbility)
+	case ActionSpendClue:
+		return spendClueOf(loaded, game, SpendClue)
+	case ActionStopSpending:
+		return spendClueOf(loaded, game, StopSpending)
 	case ActionDone:
-		return finishUpkeepOf(game), nil
+		return finishUpkeepOf(loaded, game)
 	default:
 		return endPhase(game)
 	}
@@ -134,4 +172,17 @@ func endPhase(game Game) (Game, error) {
 		game = beginUpkeep(game)
 	}
 	return game, nil
+}
+
+// pendingActions lists what the player can do about the check that waits: spend
+// clues or stop, and use an ability on the failed dice or keep the roll.
+func pendingActions(loaded content.Content, game Game) []Action {
+	var actions []Action
+	if cluesLeft(game) {
+		actions = append(actions, Action{Type: ActionSpendClue}, Action{Type: ActionStopSpending})
+	}
+	if game.Pending.Abilities && canReroll(loaded, game) {
+		actions = append(actions, Action{Type: ActionUseAbility}, Action{Type: ActionKeepRoll})
+	}
+	return actions
 }

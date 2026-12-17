@@ -2,6 +2,8 @@
 // files or databases: it takes a game state and returns a new one.
 package engine
 
+import "github.com/jdgomez/arkham-project/backend/internal/content"
+
 // Phase is one step of a turn.
 type Phase string
 
@@ -30,12 +32,26 @@ type Game struct {
 	Events        []string            `json:"events"`
 	// LastCheck is the last skill check rolled; it stays until the next check replaces it.
 	LastCheck *CheckRecord `json:"lastCheck"`
+	// Pending is the failed check the player may still spend clues on or use an ability on.
+	Pending *PendingCheck `json:"pending"`
 	// Rolls counts the dice rolled so far, so the seed gives each die its face.
 	Rolls int `json:"rolls"`
+	// Choice is the choice an encounter offers the player, until they decide.
+	Choice *Choice `json:"choice"`
 	// Decks holds the cards of each district's encounter deck, top card first.
 	Decks map[string][]string `json:"decks"`
 	// Encounters is every encounter resolved so far, in order.
 	Encounters []EncounterRecord `json:"encounters"`
+}
+
+// Choice is a choice an encounter offers an investigator: they may pay Cost
+// money for the OnAccept effects, or decline and get the OnDecline ones.
+type Choice struct {
+	Investigator string           `json:"investigator"`
+	Text         string           `json:"text"`
+	Cost         int              `json:"cost"`
+	OnAccept     []content.Effect `json:"onAccept"`
+	OnDecline    []content.Effect `json:"onDecline"`
 }
 
 // EncounterRecord says which card an investigator drew in an encounter.
@@ -59,6 +75,11 @@ type InvestigatorState struct {
 	Focus      int            `json:"focus"`
 	FocusSpent int            `json:"focusSpent"`
 	MovesSpent int            `json:"movesSpent"`
+	// Delayed investigators skip their next Movement.
+	Delayed bool `json:"delayed"`
+	// AbilityUsedTurn is the turn the investigator last used a once-per-turn
+	// ability; 0 means never.
+	AbilityUsedTurn int `json:"abilityUsedTurn"`
 }
 
 // SliderSettings is the position of each slider pair, counted from 0 (the first

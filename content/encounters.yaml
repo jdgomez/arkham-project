@@ -50,7 +50,12 @@
         to throw it far from you. If you fail, you let out a scream and collapse
         on the ground, losing 1 Sanity.
       effects:
-        - {type: pending, text: *md2-docks}
+        - type: check
+          skill: speed
+          modifier: -1
+          required: 1
+          on_failure:
+            - {type: lose, stat: sanity, amount: 1}
     - location: the-unnamable
       text: &md2-unnamable >-
         You notice a glint of light in a crack. If you reach in, you must make a
@@ -233,7 +238,12 @@
         You owe $4 in late fees for overdue borrowed books. Pay them or go to the
         street!
       effects:
-        - {type: pending, text: *mu3-library}
+        - type: choice
+          text: *mu3-library
+          cost: 4
+          on_accept: []
+          on_decline:
+            - {type: move, to: miskatonic-u-streets}
     - location: science-building
       text: &mu3-science >-
         An occult professor asks you to hold a horrible statue (which he believes
