@@ -465,3 +465,152 @@ The suite is in good shape: tests are named as behaviors in the glossary's words
 - **Risk:** none.
 - **Effort:** S
 - **Priority:** P3
+
+## Area 4 - content/, backend/internal/content, backend/internal/contentyaml
+
+Scope: the YAML files of `content/` and its `README.md`, the content types and their validation (`content.go`, `encounters.go`), the YAML loader (`contentyaml.go`) and the tests of both packages. Findings use the `CNT-` prefix.
+
+The split of D13 holds: `content` imports no YAML or file package, the loader is strict (known fields, one document, no empty file, required sheet keys), and the validation errors name the file, the entry and the field, which is what a content author needs. The findings cluster around three themes: the content types double as the wire and save format without a clear owner of their JSON shape (and the generated TypeScript gets it wrong), the encounter effect tree is walked by four hand-written recursions, and the same "list of known values" is written three different ways.
+
+### CNT-01 - Generated TypeScript for content types uses the YAML names, not the JSON the API sends
+
+- **Category:** correctness, leaky boundary, decision-review
+- **Locations:** `backend/tygo.yaml:1-14`, `frontend/src/generated/content.ts:65-76`, `frontend/src/generated/content.ts:88-93`, `frontend/src/generated/content.ts:166-180`, `frontend/src/generated/engine.ts:127-128`, `frontend/src/generated/engine.ts:215-216`, `backend/internal/content/encounters.go:55-72`, `backend/internal/content/content.go:58-69`, `backend/internal/content/content.go:79-90`
+- **Evidence:** `make gen` is up to date (it regenerates with no diff), yet the generated `Effect` interface has `on_success`, `on_failure`, `on_accept`, `on_decline` (the YAML tags), while `json.Marshal` of `content.Effect` writes `onSuccess`, `onFailure`, `onAccept`, `onDecline` (its JSON tags) and omits empty fields that the TypeScript type declares as required (`stat: Stat`, `amount: number`, ...). `Investigator` has only YAML tags, so the TypeScript says `starting_location` while Go's JSON encoder would write `StartingLocation`; `Content` is generated with `Locations`, `Streets`, ... although it is never sent. On the engine side the same `content.Effect` that does travel on the wire (`Choice.OnAccept`/`OnDecline` in `PlayerView`, `PendingCheck.Check`/`Rest` in the Game State) has no type mapping, so it is generated as `any`. Only `Area`, `AncientOne` and `Skill` are actually imported by the front end today, so nothing is broken yet, but D12's promise ("the front end never uses a field the back end no longer sends") does not hold for the rest of `content.ts`: the first component that reads a choice's effects through these types gets wrong names and no compiler error.
+- **Proposed change:** decide which content types are part of the wire contract (today `Area`, `AncientOne`, `Skill`, `Effect`) and generate only those, with JSON names: give every wire type matching JSON tags, add `content.Effect` to the engine package's `type_mappings` so `Choice` and `PendingCheck` are typed, and stop generating `Content`, `Investigator`, `Sliders`, `EncounterCard`, `PendingEffect` (exclude them, or move the YAML-only types so tygo does not see them). Add a check (a unit test that marshals one `Effect` and compares its keys with the generated interface, or a tygo option if it has one) so the mismatch cannot come back. **Question for the owner:** should D12 say explicitly that generated types must use the JSON names and that YAML-only types are not generated?
+- **Benefit:** the generated types describe what the API really sends; `Effect` stops being `any` on the front end.
+- **Risk:** low; only types the front end does not import yet change.
+- **Effort:** S
+- **Priority:** P2
+
+### CNT-02 - Content types are also the save format and the view format, with no owner of that shape
+
+- **Category:** leaky boundary, hidden coupling, question for the owner
+- **Locations:** `backend/internal/content/encounters.go:55-72`, `backend/internal/engine/check.go:60-61`, `backend/internal/engine/state.go:53-54`, `backend/internal/engine/view.go:42-44`
+- **Evidence:** the JSON tags of `content.Effect` decide the shape of the Game State (`PendingCheck.Check`, `PendingCheck.Rest`, `Choice.OnAccept`, `Choice.OnDecline` embed whole effect trees) and of `PlayerView`, and `content.Area`/`content.AncientOne` are embedded in the view. A content refactor (renaming a field, splitting the fat `Effect` of CNT-04) therefore changes the D14 save format and the API without touching the engine or API packages. The game also stores copies of content in its state, where everything else in the Game State references content by id (D18).
+- **Proposed change:** **question for the owner:** should a pause store a reference (card id, location, path of the effect in its tree, e.g. `[0, "onFailure", 1]`) instead of a copy of the effects, as D18 does for every other piece of content? If the copy stays, record in D14 that `content.Effect`'s JSON tags are part of the save format, so a reviewer treats a change to them as a save-format change.
+- **Benefit:** content stays data that can change independently of saves; the save format is explicit.
+- **Risk:** a reference needs the content to resolve the pause on load, which D18 already requires for everything else; changing it after saves exist on disk needs a migration, so the cheapest moment is before D14 saves are written (see ENG-01).
+- **Effort:** M
+- **Priority:** P3
+
+### CNT-03 - The effect tree is walked by four hand-written recursions, each listing the branches
+
+- **Category:** duplication
+- **Locations:** `backend/internal/content/encounters.go:200-210`, `backend/internal/content/encounters.go:212-225`, `backend/internal/content/encounters.go:257-269`, `backend/internal/content/encounters.go:297-309`, `backend/internal/content/encounters.go:311-324`
+- **Evidence:** `containsChoice` and `validateMoves` iterate `[][]Effect{effect.OnSuccess, effect.OnFailure, effect.OnAccept, effect.OnDecline}`; `pendingTexts` appends the four branches one by one; `validateCheck` and `validateChoice` each recurse into their own two branches. `validateMoves` is a second full walk only because `validateEffects` is a free function without access to the areas. Adding a branch field (an effect with `on_pass_each`, or the table outcome of `miskatonic-u-4`/library) means editing five places, and forgetting one silently skips validation or the pending list inside that branch.
+- **Proposed change:** one `func (e Effect) Branches() [][]Effect` (or an `iter.Seq` walker `func Walk(effects []Effect) iter.Seq[Effect]`) used by all of them, and make the validation a method of `Content` (or take the area set) so moves are checked in the same pass as the rest.
+- **Benefit:** one place knows the shape of the tree; adding an effect type with branches is one edit.
+- **Risk:** low; the table tests of `encounters_test.go` cover every branch case.
+- **Effort:** S
+- **Priority:** P2
+
+### CNT-04 - `Effect` is a fat union: fields that do not belong to the type are silently accepted
+
+- **Category:** primitive obsession, error handling gap
+- **Locations:** `backend/internal/content/encounters.go:52-72`, `backend/internal/content/encounters.go:227-253`
+- **Evidence:** one struct carries the fields of seven effect types (`Stat`, `Amount`, `Text`, `Skill`, `Modifier`, `Required`, four branch lists, `To`, `Cost`). `KnownFields(true)` rejects a misspelled key, but not a key on the wrong type: `{type: lose, stat: sanity, amount: 1, to: library}`, `{type: move, to: library, amount: 2}` or `{type: check, ..., on_accept: [...]}` load without error and the extra field is ignored. `delay` accepts anything (`case EffectDelay:` is empty). The doc comment of `Effect` describes gain, lose, pending and check, but not move, delay or choice (stale since D22/D23).
+- **Proposed change:** in `validateEffect`, reject fields that the effect type does not use (a small table per type of the fields it allows, checked against the non-zero fields), and update the doc comment to list every type. A typed union (an interface with one struct per type, decoded by a custom `UnmarshalYAML`) is the bigger alternative; it is not proposed now because of CNT-02's coupling to the save format.
+- **Benefit:** a transcription mistake fails at load (the promise of D13) instead of silently doing less than the card says.
+- **Risk:** low; one table test row per type.
+- **Effort:** S
+- **Priority:** P2
+
+### CNT-05 - Three ways to say "the known values of this enum"
+
+- **Category:** consistency, duplication
+- **Locations:** `backend/internal/content/encounters.go:49-50`, `backend/internal/content/encounters.go:230`, `backend/internal/content/encounters.go:228-251`, `backend/internal/content/content.go:255-259`
+- **Evidence:** skills have an exported list (`var Skills = []Skill{...}`, "the one list that says which skills exist") checked with `slices.Contains(Skills, ...)`; stats have an inline literal `[]Stat{StatStamina, StatSanity, StatMoney, StatClues}` inside `validateEffect`; ability rules and effect types are checked by a `switch` with an empty case. Adding a stat, a rule or an effect type means finding the right one of three patterns; ENG-24 shows the engine already handles unknown stats and skills differently partly because of this.
+- **Proposed change:** one pattern: an exported list per enum (`Stats`, `AbilityRules`, `EffectTypes`) next to its constants, used by validation (and by the engine where it needs to enumerate).
+- **Benefit:** the set of known values lives next to the constants; validation reads the same way for every enum.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### CNT-06 - The sheet stats are named in three places, and the investigators file is parsed twice
+
+- **Category:** duplication, hidden coupling
+- **Locations:** `backend/internal/content/content.go:62-66`, `backend/internal/content/content.go:240-249`, `backend/internal/contentyaml/contentyaml.go:36-42`, `backend/internal/contentyaml/contentyaml.go:89-117`
+- **Evidence:** the five sheet values are named by their YAML tags on `Investigator`, again as strings in `validateSheet`'s table (`{"sanity", investigator.Sanity}`, ...) and a third time in `requiredSheetKeys = []string{"sanity", "stamina", "focus", "money", "clues"}`. Renaming a tag or adding a sheet value (e.g. a starting Blessing) needs all three in step, and nothing checks it. To find missing keys, `requireKeys` reads and unmarshals `investigators.yaml` a second time into `[]map[string]any`, after `decodeFile` already decoded it. The loader already has the right pattern for a YAML-only shape: `location` wraps `content.Area` with the YAML-only `District`.
+- **Proposed change:** decode the sheet into a loader-local `sheet` struct whose five values are `*int` (missing or null both decode to `nil`), fail on `nil` naming the entry and the key, then convert to `content.Investigator`. This keeps D13's split (the domain type stays plain values) and drops `requireKeys`, `requiredSheetKeys` and the second parse.
+- **Benefit:** one parse, one list of required keys (the struct itself), and the same wrapper pattern as `location`.
+- **Risk:** low; `TestLoadFailsOnAnInvestigatorWithoutARequiredKey` and `...WithANullRequiredKey` pin the behavior.
+- **Effort:** S
+- **Priority:** P3
+
+### CNT-07 - `Content` exposes its slices for anyone to change, but copies `Areas()` defensively
+
+- **Category:** consistency, needless mutability
+- **Locations:** `backend/internal/content/content.go:77-90`, `backend/internal/content/content.go:110-118`, `backend/internal/content/encounters.go:271-280`, `backend/internal/engine/setup.go:29`, `backend/internal/engine/movement.go:128`, `backend/internal/engine/encounter_draw.go:16`
+- **Evidence:** the package comment says content "never changes", and `Areas()` deep-copies the board "so it cannot change the content" (with a test, `TestAreasReturnsACopy`). Yet `Locations`, `Streets`, `Investigators` and `AncientOnes` are exported fields that the engine reads directly (`loaded.Investigators`, `loaded.Streets`, `loaded.Locations`) and could modify, and `Deck` returns cards whose `Entries` and effect slices are shared with the content. The same data is held twice (`Locations`/`Streets` and the concatenated `areas`; `Investigators` and the `investigators` map).
+- **Proposed change:** pick one rule. Either content is immutable by convention (drop the copy in `Areas()` and its test, keep exported fields), or it is enforced (unexport the four fields, add `Locations()`, `Streets()`, `Investigators()` accessors in content order, and document that returned values must not be modified). The second matches the package comment; deep copies are only needed if a caller is expected to mutate.
+- **Benefit:** one consistent contract for every content accessor.
+- **Risk:** low; the change is mechanical in the engine.
+- **Effort:** S
+- **Priority:** P3
+
+### CNT-08 - No lookup of an area by id: four linear scans, one of them cloning the whole board
+
+- **Category:** missing abstraction, efficiency
+- **Locations:** `backend/internal/content/encounters.go:139-143`, `backend/internal/content/encounters.go:259`, `backend/internal/content/content.go:216-235`, `backend/internal/engine/encounter.go:309`
+- **Evidence:** investigators and Ancient Ones have `map`-backed lookups (`Investigator(id)`, `AncientOne(id)`), areas do not. `districtLocations` scans `c.Locations` for each key of `districtOf`, `validateMoves` scans `c.areas` for each move, `connectBack` builds a fresh index on each call, and the engine's `moveTo` calls `loaded.Areas()` (a deep copy of every area and its connections) just to test whether one id exists.
+- **Proposed change:** index areas in `New` like the other kinds and expose `Area(id) (Area, bool)`; use it in all four places.
+- **Benefit:** the same lookup shape for every content kind; no board copy per move.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### CNT-09 - Two-step construction with positional slices: `New` then `WithEncounters`
+
+- **Category:** data clump, API design
+- **Locations:** `backend/internal/content/content.go:92-108`, `backend/internal/content/encounters.go:98-128`, `backend/internal/contentyaml/contentyaml.go:51-55`
+- **Evidence:** `New(locations, streets []Area, investigators []Investigator, ancientOnes []AncientOne)` takes four positional slices (two of the same type, easy to swap) and returns a `Content` that is valid but has no encounters and a nil `districtOf`; `WithEncounters(districtOf, cards)` must be called next, and the only production caller (`contentyaml.Load`) always calls both. A test or a future caller that forgets the second step gets a game in which nobody ever has an Arkham encounter (`DistrictOf` returns "" for every location, `backend/internal/engine/encounter_draw.go:52`), with no error. Encounter cards are also the only content kind without an exported field.
+- **Proposed change:** one constructor taking a struct of named parts, `New(Parts{Locations, Streets, Investigators, AncientOnes, Districts, Encounters})`, validating everything at once; tests build `Parts` from a valid value and break one field (which they already do with their `parts` type in `content_test.go:11-16`).
+- **Benefit:** no half-built content; named fields instead of positional slices; the test helper becomes the production type.
+- **Risk:** low; the constructor has one production caller.
+- **Effort:** S
+- **Priority:** P3
+
+### CNT-10 - Stale and dead bits in the content package and files
+
+- **Category:** stale comments, dead code
+- **Locations:** `backend/internal/content/encounters.go:295-296`, `backend/internal/content/encounters.go:52-54`, `content/encounters.yaml:46`, `backend/internal/content/encounters.go:107-115`, `backend/internal/content/content.go:143-157`
+- **Evidence:** `pendingTexts`' comment says "including those inside the branches of a check", but it also walks choice branches. `Effect`'s comment covers four of seven types (CNT-04). The anchor `&md2-docks` is never referenced: the entry became a real check in S5 and the header says anchors exist only to repeat text into pending effects. The duplicate-id and missing-id check of encounter cards repeats `checkIdentities` by hand because cards have no name.
+- **Proposed change:** fix the two comments; drop the unused anchor; let `checkIdentities` take entries whose name is optional (or split the name check out) so cards use it too.
+- **Benefit:** comments that match the code; one id check for every content kind.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### CNT-11 - Content questions for the owner: a duplicated card text and pending effects that are now expressible
+
+- **Category:** content correctness, question for the owner
+- **Locations:** `content/encounters.yaml:199-202`, `content/encounters.yaml:230-233`, `content/encounters.yaml:68-74`, `content/encounters.yaml:153-162`, `content/encounters.yaml:205-214`
+- **Evidence:** the Administration entries of `miskatonic-u-2` and `miskatonic-u-3` have the same text word for word ("You discuss with the President of the University the possibility of selling a monograph. Pass a Lore (-1) check to close the sale and gain $5."). That can be true of the printed cards or a copy-paste slip in the transcription; nothing records which. Since S5 (checks) and S8 (choices and moves) the engine can express checks, losses and moves, yet `merchant-district-2`/unvisited-isle ("Pass a Will (-2) check or lose 3 Sanity") is still entirely pending although every part of it is expressible; `merchant-district-5`/unvisited-isle keeps a hand-written partial text (`Pass a Will (-1) check to avoid losing 1 Sanity as well.`) that is also expressible now; `miskatonic-u-2`/library's failure branch (go to the street) is expressible with only the Tome draw pending. The plan says "each later slice turns its own into real effects", which leaves cards no slice owns pending forever.
+- **Proposed change:** **questions for the owner:** (1) are the two Administration texts really identical in the photos? (2) should a content-only slice convert every pending effect that the current effect types can express, and should the plan say that each slice that adds an effect type sweeps the cards for it? `TestThePendingEffectsOfTheContent` is the checklist to shrink.
+- **Benefit:** the demo plays more of what the cards say with no engine change; a transcription error, if any, is caught.
+- **Risk:** converting cards changes the demo seed's scenario expectations (ENGT-01, ENGT-02).
+- **Effort:** S
+- **Priority:** P3
+
+### CNT-12 - Error-assertion loops repeated instead of the existing helper; two near-identical key tests
+
+- **Category:** test smell, duplication
+- **Locations:** `backend/internal/contentyaml/contentyaml_test.go:140-144`, `backend/internal/contentyaml/contentyaml_test.go:180-187`, `backend/internal/contentyaml/contentyaml_test.go:192-253`, `backend/internal/contentyaml/contentyaml_test.go:293-303`, `backend/internal/content/content_test.go:141-148`, `backend/internal/content/encounters_test.go:211-218`, `backend/internal/content/encounters_test.go:293-298`
+- **Evidence:** `contentyaml_test.go` has `assertErrorMentions` but uses it in only three tests; five other places write the same "nil error, then `strings.Contains` for each want" loop inline, with slightly different messages ("want it to name" / "want it to mention"). `TestLoadFailsOnAnInvestigatorWithoutARequiredKey` and `TestLoadFailsOnAnInvestigatorWithANullRequiredKey` are the same 30-line body with a different replacement for the line (`""` vs. a null form). `TestWithEncountersFailsOnADistrictOfSomethingThatIsNotALocation` asserts `err == nil || !strings.Contains(...)` in one condition, so a nil error prints `error = <nil>` with no clear cause.
+- **Proposed change:** one `assertErrorMentions` per package (the content package gets the same helper) used by every error test; merge the two key tests into one table with a `replacement` column (`""` for a missing key).
+- **Benefit:** shorter tests with uniform failure messages; one place to change the assertion style.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### CNT-13 - Transcription tests restate the content files, and some restate them twice
+
+- **Category:** test design, question for the owner
+- **Locations:** `backend/internal/contentyaml/contentyaml_test.go:45-95`, `backend/internal/contentyaml/contentyaml_test.go:322-363`, `backend/internal/contentyaml/contentyaml_test.go:365-393`, `backend/internal/contentyaml/contentyaml_test.go:395-446`, `backend/internal/contentyaml/contentyaml_test.go:448-461`, `backend/internal/contentyaml/contentyaml_test.go:494-506`
+- **Evidence:** D13 asks for a validation test over all of `content/` (cross references exist, values in range); that is done by `Load` itself. On top of it, the tests copy the content: the map's ids and connections (three tests, plus the `districts` table that restates `district:` of `locations.yaml`), both full sheets including the full ability texts, the deck size `5`, and full card texts (`docksText`). Each content edit therefore needs the same edit in the test, and the test can only confirm that the two copies agree, not that either matches the photos. `findEntry` searches only the districts of the hardcoded `districts` table, so a card of a new district is "not found" even though it loaded. `TestLoadFailsOnACardEntryForALocationOfAnotherDistrict` repeats a case already in `TestWithEncountersFailsOnInvalidCards` (`encounters_test.go:58-60`).
+- **Proposed change:** **question for the owner:** are these transcription pins wanted (a second reading of each photo, written independently), or should the real-content tests keep only properties (every district with locations has a deck, every card covers its district, the pending checklist) plus the few values that engine rules depend on? If they stay, derive `districts` from the loaded content, and let `findEntry` search all cards. Drop the duplicate loader case or reduce it to what only the loader does (mapping `district:` into `districtOf`).
+- **Benefit:** content edits touch one file; tests check properties that can actually fail for a reason.
+- **Risk:** fewer pins on transcribed values; the photos remain the only reference.
+- **Effort:** S
+- **Priority:** P3
