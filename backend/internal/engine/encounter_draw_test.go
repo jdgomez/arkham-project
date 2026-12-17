@@ -18,8 +18,10 @@ func twoTurnsOfEncounters() []engine.Action {
 	actions := []engine.Action{done, done}
 	actions = append(actions, restOfTurn()...)
 	actions = append(actions, done, done)
-	return append(actions, restOfTurnWithTheLibraryChoice()...)
+	return append(actions, restOfTurnTwo()...)
 }
+
+var keepRoll = engine.Action{Type: engine.ActionKeepRoll}
 
 var endPhase = engine.Action{Type: engine.ActionEndPhase}
 

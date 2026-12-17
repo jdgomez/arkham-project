@@ -43,11 +43,7 @@ func TestEndingPhasesAdvancesTurnAfterTurn(t *testing.T) {
 			var actions []engine.Action
 			for turn := 1; turn <= test.turns; turn++ {
 				actions = append(actions, engine.Action{Type: "Done"}, engine.Action{Type: "Done"})
-				if turn == 2 {
-					actions = append(actions, restOfTurnWithTheLibraryChoice()...)
-				} else {
-					actions = append(actions, restOfTurn()...)
-				}
+				actions = append(actions, restOfTurnNumber(turn)...)
 			}
 
 			game := play(t, actions...)

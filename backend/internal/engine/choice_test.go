@@ -169,3 +169,32 @@ func TestADecisionThatFailsKeepsTheChoicePending(t *testing.T) {
 		t.Errorf("choice = %+v, want the pending choice \"Go?\"", got.Choice)
 	}
 }
+
+// Rulebook: "Skill Checks" - after rolling, a player may spend clue tokens; a
+// check inside the branch of a choice is a check like any other.
+func TestAFailedCheckInAChoiceBranchWaitsForTheCluesOfThePlayer(t *testing.T) {
+	impossible := content.Effect{
+		Type: content.EffectCheck, Skill: content.SkillLore, Modifier: 3, Required: 20,
+		OnFailure: []content.Effect{{Type: content.EffectLose, Stat: content.StatSanity, Amount: 1}},
+	}
+	game := offered(t, 6, content.Effect{Type: content.EffectChoice, Text: "Risk it?", OnAccept: []content.Effect{impossible}})
+
+	got, err := engine.Apply(loadContent(t), game, accept)
+
+	if err != nil {
+		t.Fatalf("Apply returned error: %v", err)
+	}
+	if got.Pending == nil {
+		t.Fatal("game has no pending check, want the failed check to wait for the player")
+	}
+	want := []engine.Action{spendClue, stopSpending, {Type: engine.ActionUseAbility}, keepRoll}
+	if !reflect.DeepEqual(actionsOf(t, got), want) {
+		t.Errorf("actions = %v, want %v", actionsOf(t, got), want)
+	}
+	if mandy := stateOfInvestigator(t, got, "mandy-thompson"); mandy.Sanity != 5 {
+		t.Errorf("Mandy Sanity = %d, want 5 until the check is settled", mandy.Sanity)
+	}
+	if game.Choice == nil || game.Pending != nil {
+		t.Errorf("the game given to Apply changed: choice %v, pending %v", game.Choice, game.Pending)
+	}
+}

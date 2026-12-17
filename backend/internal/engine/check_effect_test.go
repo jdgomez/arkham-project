@@ -23,21 +23,25 @@ func TestACheckEffectAppliesTheBranchTheDiceDecide(t *testing.T) {
 		investigator string
 		loreLuck     int
 		faces        []int
+		noClues      bool // a failed check with clues waits for the player (S6)
 		want         func(*engine.InvestigatorState)
 	}{
-		{"Mandy rolls 5, 2 and the success branch applies", "mandy-thompson", 2, []int{5, 2},
+		{"Mandy rolls 5, 2 and the success branch applies", "mandy-thompson", 2, []int{5, 2}, false,
 			func(s *engine.InvestigatorState) { s.Clues = 5 }},
-		{"Mandy rolls 4, 2 and the failure branch applies", "mandy-thompson", 2, []int{4, 2},
+		{"Mandy rolls 4, 2 and the failure branch applies", "mandy-thompson", 2, []int{4, 2}, true,
 			func(s *engine.InvestigatorState) { s.Sanity = 4 }},
-		{"Michael rolls 5, 2 and the success branch applies", "michael-mcglen", 3, []int{5, 2},
+		{"Michael rolls 5, 2 and the success branch applies", "michael-mcglen", 3, []int{5, 2}, false,
 			func(s *engine.InvestigatorState) { s.Clues = 1 }},
-		{"Michael rolls 4, 2 and the failure branch applies", "michael-mcglen", 3, []int{4, 2},
+		{"Michael rolls 4, 2 and the failure branch applies", "michael-mcglen", 3, []int{4, 2}, true,
 			func(s *engine.InvestigatorState) { s.Sanity = 2 }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			game := demoGame(t)
 			setLoreLuck(&game, test.investigator, test.loreLuck)
+			if test.noClues {
+				setClues(&game, test.investigator, 0)
+			}
 			want := stateOfInvestigator(t, game, test.investigator)
 			test.want(&want)
 			dice := &fixedDice{faces: test.faces}
@@ -54,6 +58,14 @@ func TestACheckEffectAppliesTheBranchTheDiceDecide(t *testing.T) {
 				t.Errorf("rolled %d dice, want 2", dice.rolled)
 			}
 		})
+	}
+}
+
+func setClues(game *engine.Game, id string, clues int) {
+	for i := range game.Investigators {
+		if game.Investigators[i].ID == id {
+			game.Investigators[i].Clues = clues
+		}
 	}
 }
 
@@ -116,6 +128,7 @@ func TestAFailedCheckReportsThePendingEffectOfItsFailureBranch(t *testing.T) {
 	}
 	game := demoGame(t)
 	setLoreLuck(&game, "mandy-thompson", 2)
+	setClues(&game, "mandy-thompson", 0) // with clues a failed check waits for the player (S6)
 
 	got, err := engine.ApplyEffectsWithDice(loadContent(t), &fixedDice{faces: []int{4, 2}}, game, "mandy-thompson", []content.Effect{check})
 

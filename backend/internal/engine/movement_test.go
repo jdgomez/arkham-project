@@ -32,10 +32,19 @@ func restOfTurnWith(draws int) []engine.Action {
 	return append(actions, endPhases(2)...)
 }
 
-// restOfTurnWithTheLibraryChoice is restOfTurn on the demo seed's second turn:
-// Mandy's draw is the library card of miskatonic-u-3, a choice she declines.
-func restOfTurnWithTheLibraryChoice() []engine.Action {
-	return []engine.Action{endMovement, endMovement, drawEncounter, drawEncounter, decline, endPhase, endPhase}
+// restOfTurnTwo is restOfTurn for turn 2 of the demo seed: Michael draws first
+// and his check fails, so the roll is kept before Mandy draws the library card,
+// a choice she declines.
+func restOfTurnTwo() []engine.Action {
+	return []engine.Action{endMovement, endMovement, drawEncounter, keepRoll, drawEncounter, decline, endPhase, endPhase}
+}
+
+// restOfTurnNumber is the rest of the given turn of the demo seed.
+func restOfTurnNumber(turn int) []engine.Action {
+	if turn == 2 {
+		return restOfTurnTwo()
+	}
+	return restOfTurn()
 }
 
 // intoMovement plays Upkeep with Mandy shifting Speed once (Speed 2) and

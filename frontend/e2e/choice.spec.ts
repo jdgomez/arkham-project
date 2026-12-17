@@ -19,6 +19,8 @@ async function playTurnUntilMandyChoice(page: Page, turns: number) {
   await page.getByRole('button', { name: 'End movement' }).click();
   await page.getByRole('button', { name: 'End movement' }).click();
   await page.getByRole('button', { name: 'Draw encounter' }).click();
+  // Michael draws first in turn 2 and his check fails: he keeps the roll before Mandy draws.
+  await page.getByRole('button', { name: 'Keep roll' }).click();
   await page.getByRole('button', { name: 'Draw encounter' }).click();
 }
 
