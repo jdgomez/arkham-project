@@ -8,7 +8,7 @@ Each finding has an ID, a title, a category, its locations as `file:line` (all v
 
 The codebase is in good shape for its size: the engine is small, pure and well cited against the rulebook, the content is validated at load time, the contract is generated, and every layer has fast tests plus an e2e suite run by one `Makefile` in CI. The review found **81 findings in areas 1-8** (0 P1, 22 P2, 59 P3) and **8 cross-cutting patterns** (`XC-01`..`XC-08`). Nothing is a P1: no finding blocks play or loses data today. One finding is a latent bug in the randomness (ENG-01), one is rules behaviour that depends on the order of the player's clicks and needs the owner's decision under D22 (ENG-19), one is a wrong generated contract (CNT-01); the rest are duplication, inconsistency and test design that will make milestone C slower and riskier if left alone.
 
-The recurring themes are: tests in every layer lean on what the demo seed happens to roll (XC-01); the game's vocabulary is spelled by hand in many places on both sides of the wire (XC-02); the generated contract exposes internal structs instead of a designed API shape (XC-03); errors are classified ad hoc per layer (XC-04); rule plumbing is copied instead of factored (XC-05); and concurrency safety is assumed rather than checked (XC-06). Nine findings are `decision-review` questions for the owner (ENG-01, ENG-02, ENG-19, CNT-01, E2E-02, FE-05, OPS-05, plus XC-01 and XC-03), each with a concrete question in its text.
+The recurring themes are: tests in every layer lean on what the demo seed happens to roll (XC-01); the game's vocabulary is spelled by hand in many places on both sides of the wire (XC-02); the generated contract exposes internal structs instead of a designed API shape (XC-03); errors are classified ad hoc per layer (XC-04); rule plumbing is copied instead of factored (XC-05); and concurrency safety is assumed rather than checked (XC-06). Ten findings are `decision-review` questions for the owner (ENG-01, ENG-02, ENG-19, CNT-01, E2E-02, FE-05, OPS-05, plus XC-01, XC-03 and XC-08), each with a concrete question in its text.
 
 ### Top 10
 
@@ -23,9 +23,9 @@ Ranked by benefit against effort and risk, cheapest correctness fixes first.
 7. **ENG-16** - The effect queue's test-only "no abilities" mode is persisted in the game state (M).
 8. **XC-04** (ENG-05, ENG-26, API-02, API-03, FE-02) - One error taxonomy, mapped once, with a tested front-end error path (M).
 9. **XC-02** (ENG-12, ENG-13, ENG-21, FE-01, FE-04) - One source for action types, stats, skills and other closed vocabularies (M).
-10. **ENG-02** - Two dice seams (the `Dice` interface and a patched package variable): keep one, so `Apply` is the only entry point to the rules (M).
+10. **E2E-05** - Playwright runs with defaults: add `forbidOnly`, a trace on failure and an artifact upload in CI, so a stray `.only` cannot hide the suite (S).
 
-ENG-19 is not in the list because it is a question for the owner, not a fix: the click order decides the outcome of a failed check, and D22 does not say which order is right.
+ENG-19 is not in the list because its fix waits for the owner's D22 decision, which has not been taken yet: the click order decides the outcome of a failed check, and D22 does not say which order is right.
 
 ## Area 1 - backend/internal/engine: game state, phases, turn flow
 
