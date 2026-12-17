@@ -270,8 +270,9 @@ func withInvestigator(t *testing.T, game engine.Game, id string, change func(*en
 }
 
 // An effect reports what it really changed: a gain that changes nothing because
-// the value is at its maximum reports no event, and a gain or loss that is cut
-// short by a limit reports the amount actually changed.
+// the value is at its maximum says so (S11, superseding S10's "no event"), and
+// a gain or loss that is cut short by a limit reports the amount actually
+// changed.
 func TestEffectEventsReportTheRealChange(t *testing.T) {
 	// Michael: Stamina 7/7, Sanity 3/3. Mandy: $6.
 	tests := []struct {
@@ -281,9 +282,12 @@ func TestEffectEventsReportTheRealChange(t *testing.T) {
 		effects      []content.Effect
 		wantEvents   []string
 	}{
-		{"gain at the maximum changes nothing", "michael-mcglen", nil,
+		{"gain of Stamina at the maximum says so", "michael-mcglen", nil,
 			[]content.Effect{{Type: content.EffectGain, Stat: content.StatStamina, Amount: 2}},
-			nil},
+			[]string{"Michael McGlen: Stamina already at maximum"}},
+		{"gain of Sanity at the maximum says so", "michael-mcglen", nil,
+			[]content.Effect{{Type: content.EffectGain, Stat: content.StatSanity, Amount: 1}},
+			[]string{"Michael McGlen: Sanity already at maximum"}},
 		{"gain cut short by the maximum reports the real gain", "michael-mcglen",
 			func(s *engine.InvestigatorState) { s.Stamina = 6 },
 			[]content.Effect{{Type: content.EffectGain, Stat: content.StatStamina, Amount: 3}},

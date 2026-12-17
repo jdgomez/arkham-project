@@ -180,8 +180,8 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Acceptance criteria:**
   - [x] Given a test that drives the game through `Apply`, then it can fix the dice of a skill check, and `TestADrawnEncounterReportsItsTextAndItsChangesAsEvents` covers a check again for Michael (seam: engine, test seam)
   - [x] Given Michael loses Stamina and Tough reduces the loss (fully or partly), then the event "<name>: Tough prevents <n> Stamina loss" is reported, besides the real loss if any (seam: engine, table)
-  - [ ] Given a gain on a stat already at its maximum, then the event "<name>: <stat> already at maximum" is reported; this supersedes S10's "no gain event is reported" (seam: engine, table)
-  - [ ] Given the test helper `withTopCard`, then it clones the decks map with `maps.Clone` instead of sharing it with the given content (seam: engine tests, refactor)
+  - [x] Given a gain on a stat already at its maximum, then the event "<name>: <stat> already at maximum" is reported; this supersedes S10's "no gain event is reported" (seam: engine, table)
+  - [x] Given the test helper `withTopCard`, then it clones the decks map with `maps.Clone` instead of sharing it with the given content (seam: engine tests, refactor)
 
 ## Out of this milestone
 

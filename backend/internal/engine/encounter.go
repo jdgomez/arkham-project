@@ -49,7 +49,7 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 		state := &game.Investigators[index]
 		switch effect.Type {
 		case content.EffectGain:
-			game.Events = appendChange(game.Events, sheet.Name, effect.Stat, change(state, sheet, effect.Stat, effect.Amount))
+			game.Events = appendGain(game.Events, sheet.Name, effect, change(state, sheet, effect.Stat, effect.Amount))
 		case content.EffectLose:
 			if applyLoss(&game, state, sheet, effect, len(queue) > 0) {
 				return game, nil
@@ -196,6 +196,20 @@ func appendChange(events []string, name string, stat content.Stat, real int) []s
 		return append(events, fmt.Sprintf("%s: lose %d %s", name, -real, statName(stat)))
 	}
 	return events
+}
+
+// appendGain adds the event of a gain: the change that really happened, or that
+// the stat is already at its maximum when a gain of Stamina or Sanity changes
+// nothing, so the player sees why.
+//
+// Rulebook: "Stamina and Sanity" - an investigator cannot gain Stamina or
+// Sanity above the maximum on their sheet.
+func appendGain(events []string, name string, effect content.Effect, real int) []string {
+	atMaximum := real == 0 && effect.Amount > 0 && (effect.Stat == content.StatStamina || effect.Stat == content.StatSanity)
+	if atMaximum {
+		return append(events, fmt.Sprintf("%s: %s already at maximum", name, statName(effect.Stat)))
+	}
+	return appendChange(events, name, effect.Stat, real)
 }
 
 // halves is the divisor of "half their clues".

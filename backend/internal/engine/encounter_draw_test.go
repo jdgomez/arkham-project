@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -181,10 +182,7 @@ func withTopCard(t *testing.T, game engine.Game, district, card string) engine.G
 		t.Fatalf("card %q is not in the deck of %q", card, district)
 	}
 	deck[0], deck[at] = deck[at], deck[0]
-	decks := make(map[string][]string, len(game.Decks))
-	for name, cards := range game.Decks {
-		decks[name] = cards
-	}
+	decks := maps.Clone(game.Decks)
 	decks[district] = deck
 	game.Decks = decks
 	return game
