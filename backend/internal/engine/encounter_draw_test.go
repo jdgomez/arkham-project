@@ -202,21 +202,23 @@ func TestADrawnEncounterReportsItsTextAndItsChangesAsEvents(t *testing.T) {
 		dice  []int
 		after []engine.Action
 		want  []string
+		// checkPassed is only read when dice are fixed: the check they roll.
+		checkPassed bool
 	}{
 		{"mandy", "merchant-district-1", 1, nil, nil, []string{
 			"Mandy Thompson draws: A book in a dark corner of the library whispers terrible things to you. You lose 1 Sanity.",
 			"Mandy Thompson: lose 1 Sanity",
-		}},
+		}, false},
 		{"michael", "merchant-district-1", 2, nil, nil, []string{
 			"Michael McGlen draws: You open some crates on the dock. Inside you find useful things; draw 2 Common Items. Then make a Luck (-1) check. If you pass, you manage to escape without being seen. If you fail, you are arrested and taken to the Police Station.",
 			"effect not implemented yet: You open some crates on the dock. Inside you find useful things; draw 2 Common Items. Then make a Luck (-1) check. If you pass, you manage to escape without being seen. If you fail, you are arrested and taken to the Police Station.",
-		}},
-		{"michael passes a check", "merchant-district-2", 2, []int{6, 6}, nil, []string{
+		}, false},
+		{"michael passes a check", "merchant-district-2", 2, []int{6}, nil, []string{
 			"Michael McGlen draws: " + speedCheckText,
-		}},
-		{"michael fails a check", "merchant-district-2", 2, []int{1, 1}, []engine.Action{keepRoll}, []string{
+		}, true},
+		{"michael fails a check", "merchant-district-2", 2, []int{1}, []engine.Action{keepRoll}, []string{
 			"Michael McGlen: lose 1 Sanity",
-		}},
+		}, false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -227,15 +229,34 @@ func TestADrawnEncounterReportsItsTextAndItsChangesAsEvents(t *testing.T) {
 			for range test.draws {
 				actions = append(actions, drawEncounter)
 			}
-			actions = append(actions, test.after...)
 			got := playOn(t, game, actions...)
+			if test.dice != nil {
+				assertTheCheck(t, got, test.dice, test.checkPassed)
+			}
+			got = playOn(t, got, test.after...)
 			if events := viewOf(t, got).Events; !slices.Equal(events, test.want) {
 				t.Errorf("events = %q, want %q", events, test.want)
 			}
-			if test.dice != nil && !slices.Equal(got.LastCheck.Dice[:1], test.dice[:1]) {
-				t.Errorf("first die of the check = %v, want %v", got.LastCheck.Dice[:1], test.dice[:1])
-			}
 		})
+	}
+}
+
+// assertTheCheck checks the roll of the last check, whether it passed, and that
+// a failed check waits for the player (Keep roll is offered) while a passed one
+// does not.
+func assertTheCheck(t *testing.T, game engine.Game, dice []int, passed bool) {
+	t.Helper()
+	if game.LastCheck == nil {
+		t.Fatal("no check was rolled")
+	}
+	if !slices.Equal(game.LastCheck.Dice, dice) {
+		t.Errorf("dice of the check = %v, want %v", game.LastCheck.Dice, dice)
+	}
+	if game.LastCheck.Passed != passed {
+		t.Errorf("check passed = %v, want %v", game.LastCheck.Passed, passed)
+	}
+	if offered := slices.Contains(actionsOf(t, game), keepRoll); offered == passed {
+		t.Errorf("Keep roll offered = %v after a check with passed = %v", offered, passed)
 	}
 }
 
