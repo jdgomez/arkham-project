@@ -614,3 +614,97 @@ The split of D13 holds: `content` imports no YAML or file package, the loader is
 - **Risk:** fewer pins on transcribed values; the photos remain the only reference.
 - **Effort:** S
 - **Priority:** P3
+
+## Area 5 - backend/internal/api, backend/internal/games, backend/internal/web, backend/cmd
+
+Scope: the HTTP adapter (`api.go` and its tests), the in-memory store (`memory.go`, `demo.go`), the embedded front end (`web.go`) and the server's `main.go`. Findings use the `API-` prefix. Where the demo game is set up (`DemoGameID`, the seed and the Ancient One in the engine) is already ENG-10 and is not repeated here.
+
+This layer is the thinnest part of the code base and keeps D10 and D11: the handlers decode, call `engine.Apply`/`engine.ViewOf` and encode, with no rule-dependent branching; the `Games` interface is declared by its consumer (D4); a response is encoded fully before anything is sent, and an Action whose view cannot be composed is rolled back inside the store's atomic `Update`, with a test for each. The findings are about what is not checked: the store's thread safety rests on the engine's hand-written copy-on-write and nothing runs with the race detector; the request decoding is lenient where the content loader is strict; error responses are outside the generated contract; and a few rough edges in the server's wiring and in the tests.
+
+### API-01 - The store's thread safety rests on the engine's copy-on-write, and no test runs with the race detector
+
+- **Category:** hidden coupling, test gap
+- **Locations:** `backend/internal/games/memory.go:32-38`, `backend/internal/games/memory.go:40-56`, `backend/internal/api/api.go:30-37`, `backend/internal/api/api_test.go:129-170`, `Makefile:12`
+- **Evidence:** `Get` returns a value copy of `engine.Game` under a read lock and the GET handler composes the view after the lock is released, while `Update` runs `engine.Apply` on the same stored game under the write lock. `engine.Game` holds slices, maps and pointers (`Investigators`, `Decks`, `Pending`, ...), so the copies share their backing arrays: the store is only race-free because every engine step clones before it writes (ENG-07, 24 hand-written clones). A forgotten clone in a future step becomes a data race between a GET and a POST, not a test failure. `TestSimultaneousActionsAreAllApplied` sends only concurrent POSTs (all serialized by the write lock), never a GET in parallel with a POST, and `make test-backend` runs `go test -count=1 ./...` without `-race`, as do the CI workflow and `.claude/flow.json`. (`go test -race ./...` passes today, in about 8 s for the engine.)
+- **Proposed change:** run the backend tests with `-race` in `make test-backend` (and so in CI and the done gate), and add GETs to the concurrent burst of the API test so the read path races against the write path. With ENG-07's single `Game.clone()` at the top of `Apply`, the guarantee the store relies on lives in one place.
+- **Benefit:** a missed clone is caught by the test suite instead of corrupting a game at run time; the store's contract with the engine becomes checked rather than assumed.
+- **Risk:** `-race` makes the engine tests about ten times slower (0.8 s to 8 s); still well inside the done gate.
+- **Effort:** S
+- **Priority:** P2
+
+### API-02 - Request decoding is lenient: trailing data and unknown fields are accepted
+
+- **Category:** error handling gap, consistency
+- **Locations:** `backend/internal/api/api.go:39-48`, `backend/internal/engine/action.go:69-74`
+- **Evidence:** the body is read with one `json.NewDecoder(...).Decode(&action)`, which ignores unknown fields and anything after the first JSON value. Verified against the running binary: `POST /api/games/demo/actions` with the body `{"type":"Done"} trailing junk` answers `200 OK` and applies `Done`. A misspelled field (`{"type":"Move","too":"library"}`) decodes to an Action with an empty `To` and comes back as `422 action not available`, which points the client at the wrong problem. The content loader is strict on purpose (D13: unknown or misspelled fields are errors); the API, the other input of the system, is not.
+- **Proposed change:** call `DisallowUnknownFields()` on the decoder and reject a body that has more than one JSON value (a second `Decode` must return `io.EOF`), both answering `400 invalid action`; add a test for each case.
+- **Benefit:** a client bug surfaces as a 400 that names the cause; the two inputs of the system follow the same strictness rule.
+- **Risk:** low: the front end sends `JSON.stringify(action)` of the generated `Action` type, which has only known fields.
+- **Effort:** S
+- **Priority:** P3
+
+### API-03 - Error responses are untyped plain text, outside the generated contract, and the front end discards them
+
+- **Category:** consistency, leaky boundary, question for the owner
+- **Locations:** `backend/internal/api/api.go:43`, `backend/internal/api/api.go:46`, `backend/internal/api/api.go:58-68`, `backend/internal/api/api.go:77-78`, `frontend/src/api.ts:26-30`
+- **Evidence:** a successful response is JSON of a generated type (`PlayerView`); every error is `http.Error` with `text/plain` and a free-form body (`request body too large`, `invalid action`, `err.Error()` for 422, `internal server error`). For 422 the body is whatever the wrapped error says, so its wording depends on how the engine wraps `ErrActionNotAvailable`. The front end never reads these bodies: `requestView` throws `Could not ... (HTTP 422)` from the status alone, so the server's messages reach no one but `curl`.
+- **Proposed change:** **question for the owner:** should errors be part of the D12 contract? Either (a) a small Go type such as `api.Error{Code string; Message string}` sent as JSON for every 4xx/5xx and generated with tygo, so the front end can show why an Action was refused, or (b) keep plain text but send fixed messages per status (not `err.Error()`), and record that the status code is the whole contract. Either way, one helper writes every error response.
+- **Benefit:** one shape for every response; error wording no longer depends on engine error wrapping; the front end can explain a refusal when Phase 4 brings concurrent players.
+- **Risk:** low; (a) touches the front end's error path (area 6).
+- **Effort:** S
+- **Priority:** P3
+
+### API-04 - The consumer's `Games` interface still depends on the `games` package, and reports "not found" two ways
+
+- **Category:** hidden coupling, consistency, simplification
+- **Locations:** `backend/internal/api/api.go:13`, `backend/internal/api/api.go:19-24`, `backend/internal/api/api.go:50-59`, `backend/internal/games/memory.go:11-12`, `backend/internal/games/memory.go:32-38`, `backend/internal/games/memory.go:43-49`
+- **Evidence:** `Games` is declared in `api` (D4: interfaces belong to their consumer), but its doc comment requires implementations to "return games.ErrNotFound for an unknown id", so `api` imports `games` only for that sentinel and any other implementation must import `games` too. Absence is reported as a `bool` by `Get` and as an error by `Update`. `Update` also returns the new `engine.Game`, which its only caller discards (`_, err := store.Update(...)`): the POST handler already captures the view inside the closure.
+- **Proposed change:** declare the sentinel where the interface is (`api.ErrGameNotFound`, or let `Update` return `(found bool, err error)`), use one convention for absence in both methods, and drop the unused `engine.Game` result from `Update`. Keep the interface in `api`.
+- **Benefit:** the interface is self-contained and as small as its one caller needs; a second store (D14 files on disk) implements it without importing the in-memory one.
+- **Risk:** none beyond the edit.
+- **Effort:** S
+- **Priority:** P3
+
+### API-05 - Without a built front end, the server answers `/` with a directory listing
+
+- **Category:** error handling gap, developer experience
+- **Locations:** `backend/internal/web/web.go:10-20`, `backend/internal/web/dist/.gitkeep`, `Makefile:28-33`, `Makefile:35-40`
+- **Evidence:** `dist` holds only `.gitkeep` on a clean clone (the `build` target keeps it so the embed compiles). `go build ./cmd/arkham` (or `make dev`, which builds the binary without building the front end) embeds that empty directory, and `http.FileServerFS` then lists it. Verified against the running binary: `GET /` returns `200` with an HTML page linking to `.gitkeep`. Directory listing stays on after `make build` too, for any directory of the built front end without an `index.html`. `Handler` also panics on an error that `fs.Sub` cannot return for a constant, valid path.
+- **Proposed change:** if `dist` has no `index.html`, serve a short `503` page saying "front end not built: run make build, or use make dev and open the Vite server"; serve files without directory listings (wrap the file system so directories without `index.html` are `404`). Replace the panic with the `fs.Sub` result checked once at start-up in `main`, or keep it with a comment saying why it cannot fail.
+- **Benefit:** a developer who runs the Go server directly sees what to do instead of a stray file listing; no accidental listing of build output.
+- **Risk:** low.
+- **Effort:** S
+- **Priority:** P3
+
+### API-06 - Server wiring: the content default depends on the working directory, no timeouts, untested `/api` mount
+
+- **Category:** robustness, question for the owner
+- **Locations:** `backend/cmd/arkham/main.go:18-20`, `backend/cmd/arkham/main.go:32-34`, `backend/cmd/arkham/main.go:36-42`
+- **Evidence:** `-content` defaults to `"content"`, relative to the working directory, so `bin/arkham` works from the repository root (as `make dev` runs it) and fails at start-up from anywhere else, although the front end is embedded in the binary. `http.Serve(listener, mux)` uses a zero-value server: no `ReadHeaderTimeout`, `ReadTimeout` or `IdleTimeout`, and no graceful shutdown on `SIGINT`/`SIGTERM` (the store is in memory, so nothing is lost today). The `/api` prefix stripping, the one routing decision of the binary, is covered only by the E2E tests, and `cmd/arkham` has no test.
+- **Proposed change:** set timeouts on an explicit `http.Server` (a `ReadHeaderTimeout` at least) now, since the cost is one struct literal. **Question for the owner:** should the binary be runnable from any directory (embed `content/` as well, keeping `-content` as an override for the E2E content copies), or is "run from the repository root" the intended contract? If the latter, say so in the flag's usage text. Graceful shutdown can wait until D14 saves exist, when an in-flight write matters.
+- **Benefit:** the play-mode binary (D16) behaves the same from any directory; the server is ready for the remote multiplayer of Phase 4 without a slow-client hole.
+- **Risk:** low; embedding the content would mean a rebuild to change content in play mode, which is why it is a question.
+- **Effort:** S
+- **Priority:** P3
+
+### API-07 - The store's contract is tested only through HTTP, by a concurrency test scripted on the demo seed
+
+- **Category:** test design, test smell
+- **Locations:** `backend/internal/games/memory.go:40-56`, `backend/internal/api/api_test.go:129-170`, `backend/internal/api/api_test.go:198-218`
+- **Evidence:** `games` has no test file. Its contract (`Update` is atomic, a failing `change` leaves the game as it was, an unknown id is `ErrNotFound`) is checked only by API tests. `TestSimultaneousActionsAreAllApplied` needs a game in a phase where `End phase` is available, so it plays the demo game by hand each turn and sends `Keep roll` and `Decline` blind, ignoring their responses, because whether a check failed or a choice was offered depends on what the demo seed draws and rolls (the same seed coupling as ENGT-01). A content or seed change can make the script go out of step; the test then fails on the final turn count, far from the cause. The burst itself relies on `End phase` being rejected after two successes, an engine rule, to count atomic updates.
+- **Proposed change:** test `games.Memory` directly in its own package: N goroutines each `Update` a counter field (e.g. `Turn++`) and the result is exactly N; a failing `change` leaves the stored game unchanged; an unknown id gives `ErrNotFound`. Reduce the API concurrency test to what only HTTP adds (concurrent GETs and POSTs on one game, see API-01), starting from a game built in the test in the state it needs instead of the demo script.
+- **Benefit:** the store's guarantees are pinned where they are implemented, independent of content and seed; the API test stops being a hidden scenario test.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### API-08 - API test helpers: content loaded three ways, two view decoders, and a GET helper that cannot reuse a server
+
+- **Category:** test smell, duplication
+- **Locations:** `backend/internal/api/api_test.go:21-32`, `backend/internal/api/api_test.go:34-39`, `backend/internal/api/api_test.go:50-56`, `backend/internal/api/api_test.go:62-77`, `backend/internal/api/api_test.go:113-127`, `backend/internal/api/api_test.go:121-123`, `backend/internal/api/api_test.go:161-163`, `backend/internal/api/api_test.go:201-204`, `backend/internal/api/api_test.go:224-227`, `backend/internal/api/api_test.go:239-242`
+- **Evidence:** `contentyaml.Load(os.DirFS("../../../content"))` with its error check is written three times. The first test decodes into an anonymous struct identical to the named `view` declared right after it, instead of `decodeView`. `get(t, path)` builds a new server on each call, while `post(handler, ...)` takes one, so every "GET after a POST" is written inline with `httptest.NewRecorder` (three times). `TestPostAnActionThatIsNotAvailableIsRejectedAndTheGameIsUnchanged` accepts any 4xx (`response.Code < 400 || response.Code >= 500`) where the handler has exactly one answer, `422`, and checks only turn and phase, not the whole game as the two other "unchanged" tests do with `reflect.DeepEqual` on the store. The `400 invalid action` branch (`api.go:46`) has no test.
+- **Proposed change:** one `loadContent(t)` helper; `get(handler, path)` with the same shape as `post`; use `decodeView` in the first test; assert `422` exactly and compare the stored game before and after (as `corruptServer`'s tests do); add a test for a malformed body (and for API-02's cases).
+- **Benefit:** shorter tests with one way to do each thing; the guard test pins the actual contract.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
