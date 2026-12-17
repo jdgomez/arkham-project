@@ -30,7 +30,7 @@ type Game struct {
 	Events        []string            `json:"events"`
 	// LastCheck is the last skill check rolled; it stays until the next check replaces it.
 	LastCheck *CheckRecord `json:"lastCheck"`
-	// Pending is the failed check the investigator may still spend clues on.
+	// Pending is the failed check the player may still spend clues on or use an ability on.
 	Pending *PendingCheck `json:"pending"`
 	// Rolls counts the dice rolled so far, so the seed gives each die its face.
 	Rolls int `json:"rolls"`
@@ -61,6 +61,9 @@ type InvestigatorState struct {
 	Focus      int            `json:"focus"`
 	FocusSpent int            `json:"focusSpent"`
 	MovesSpent int            `json:"movesSpent"`
+	// AbilityUsedTurn is the turn the investigator last used a once-per-turn
+	// ability; 0 means never.
+	AbilityUsedTurn int `json:"abilityUsedTurn"`
 }
 
 // SliderSettings is the position of each slider pair, counted from 0 (the first

@@ -15,8 +15,8 @@ var (
 	stopSpending = engine.Action{Type: engine.ActionStopSpending}
 )
 
-// loreCheck is "Lore (-1) [1]": +3 money on success, -1 Sanity on failure.
-var loreCheck = content.Effect{
+// moneyLoreCheck is "Lore (-1) [1]": +3 money on success, -1 Sanity on failure.
+var moneyLoreCheck = content.Effect{
 	Type: content.EffectCheck, Skill: content.SkillLore, Modifier: -1, Required: 1,
 	OnSuccess: []content.Effect{{Type: content.EffectGain, Stat: content.StatMoney, Amount: 3}},
 	OnFailure: []content.Effect{{Type: content.EffectLose, Stat: content.StatSanity, Amount: 1}},
@@ -33,16 +33,11 @@ func mandyWithClues(t *testing.T, clues int) engine.Game {
 
 func rolled(t *testing.T, game engine.Game, faces ...int) engine.Game {
 	t.Helper()
-	got, err := engine.ApplyEffectsWithDice(loadContent(t), &fixedDice{faces: faces}, game, "mandy-thompson", []content.Effect{loreCheck})
+	got, err := engine.ApplyEffectsWithDice(loadContent(t), &fixedDice{faces: faces}, game, "mandy-thompson", []content.Effect{moneyLoreCheck})
 	if err != nil {
 		t.Fatalf("ApplyEffectsWithDice returned error: %v", err)
 	}
 	return got
-}
-
-func actionsOf(t *testing.T, game engine.Game) []engine.Action {
-	t.Helper()
-	return engine.AvailableActions(loadContent(t), game)
 }
 
 // Rulebook: "Skill Checks" - after rolling, a player may spend clue tokens;

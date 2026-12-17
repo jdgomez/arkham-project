@@ -37,12 +37,27 @@ export interface Sliders {
   lore_luck: SliderPair;
 }
 /**
+ * AbilityRule names the rule the engine applies for an investigator's ability.
+ * An empty rule is a display-only ability.
+ */
+export type AbilityRule = string;
+/**
+ * AbilityRerollFailedDice: once per turn, after a skill check, re-roll the
+ * dice that did not succeed.
+ */
+export const AbilityRerollFailedDice: AbilityRule = "reroll-failed-dice";
+/**
+ * AbilityReduceStaminaLoss: every Stamina loss is reduced by 1, to a minimum of 0.
+ */
+export const AbilityReduceStaminaLoss: AbilityRule = "reduce-stamina-loss";
+/**
  * Ability is the special ability of an investigator. The text is for display;
- * the rules that apply it are not part of the content.
+ * the rule says which mechanic the engine applies.
  */
 export interface Ability {
   name: string;
   text: string;
+  rule: AbilityRule;
 }
 /**
  * Investigator is a playable character, as printed on their sheet.

@@ -54,10 +54,12 @@ type CheckRecord struct {
 }
 
 // PendingCheck is a failed check waiting for the investigator to spend clues
-// or stop. Rest holds the effects still to apply after the check.
+// or stop, and, with Abilities, for the player to use an ability on its failed
+// dice or keep the roll. Rest holds the effects still to apply after the check.
 type PendingCheck struct {
-	Check content.Effect   `json:"check"`
-	Rest  []content.Effect `json:"rest"`
+	Check     content.Effect   `json:"check"`
+	Rest      []content.Effect `json:"rest"`
+	Abilities bool             `json:"abilities"`
 }
 
 // SpendClue spends one clue of the investigator whose check is pending and rolls
@@ -121,9 +123,10 @@ func pendingOf(loaded content.Content, game Game) (PendingCheck, int, content.In
 func resolvePending(loaded content.Content, dice Dice, game Game, index int, sheet content.Investigator) (Game, error) {
 	pending := *game.Pending
 	game.Pending = nil
+	game.Investigators = slices.Clone(game.Investigators)
 	game.Events = slices.Clone(game.Events)
 	queue := slices.Concat(branchOf(pending.Check, game.LastCheck.Passed), pending.Rest)
-	return applyQueue(loaded, dice, game, index, sheet, queue)
+	return applyQueue(loaded, dice, game, index, sheet, queue, pending.Abilities)
 }
 
 // ErrNoPendingCheck is returned when clues are spent with no check waiting.

@@ -1,7 +1,8 @@
 # Transcribed from the Spanish edition sheets and translated into the official
 # English terms. Each slider position is [first skill, second skill] of its pair
 # (Speed/Sneak, Fight/Will, Lore/Luck), from the first position to the last.
-# Starting possessions that are cards are out of the MVP.
+# Starting possessions that are cards are out of the MVP. An ability's text is
+# for display; its rule names the mechanic the engine applies.
 
 - id: mandy-thompson
   name: Mandy Thompson
@@ -17,6 +18,7 @@
     lore_luck: [[1, 3], [2, 2], [3, 1], [4, 0]]
   ability:
     name: Investigation
+    rule: reroll-failed-dice
     text: >-
       Any Phase: once per turn, Mandy may use this ability after an investigator
       (including herself) makes a skill check. The chosen investigator may
@@ -39,6 +41,7 @@
     lore_luck: [[0, 3], [1, 2], [2, 1], [3, 0]]
   ability:
     name: Tough
+    rule: reduce-stamina-loss
     text: >-
       Any Phase: Michael reduces all Stamina loss he suffers by 1 (to a minimum
       of 0).

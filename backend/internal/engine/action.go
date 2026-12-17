@@ -84,7 +84,7 @@ var phaseOrder = []Phase{
 // AvailableActions lists what the player can do in the game.
 func AvailableActions(loaded content.Content, game Game) []Action {
 	if game.Pending != nil {
-		return []Action{{Type: ActionSpendClue}, {Type: ActionStopSpending}}
+		return pendingActions(loaded, game)
 	}
 	if game.Phase == PhaseUpkeep && game.Active != "" {
 		return upkeepActions(game)
@@ -117,6 +117,8 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 		return endMovementOf(loaded, game)
 	case ActionEncounter:
 		return drawEncounterOf(loaded, game)
+	case ActionUseAbility, ActionKeepRoll:
+		return resumeCheckOf(loaded, game, action.Type == ActionUseAbility)
 	case ActionSpendClue:
 		return spendClueOf(loaded, game, SpendClue)
 	case ActionStopSpending:
@@ -148,4 +150,17 @@ func endPhase(game Game) (Game, error) {
 		game = beginUpkeep(game)
 	}
 	return game, nil
+}
+
+// pendingActions lists what the player can do about the check that waits: spend
+// clues or stop, and use an ability on the failed dice or keep the roll.
+func pendingActions(loaded content.Content, game Game) []Action {
+	var actions []Action
+	if cluesLeft(game) {
+		actions = append(actions, Action{Type: ActionSpendClue}, Action{Type: ActionStopSpending})
+	}
+	if game.Pending.Abilities && canReroll(loaded, game) {
+		actions = append(actions, Action{Type: ActionUseAbility}, Action{Type: ActionKeepRoll})
+	}
+	return actions
 }

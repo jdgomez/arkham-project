@@ -34,13 +34,14 @@ func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id strin
 	}
 	game.Investigators = slices.Clone(game.Investigators)
 	game.Events = slices.Clone(game.Events)
-	return applyQueue(loaded, dice, game, index, sheet, effects)
+	return applyQueue(loaded, dice, game, index, sheet, effects, false)
 }
 
 // applyQueue applies the effects in order. A check puts its branch in front of
 // the effects still to apply; a failed check the investigator can spend clues
-// on stops the queue and waits in Game.Pending.
-func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet content.Investigator, queue []content.Effect) (Game, error) {
+// on stops the queue and waits in Game.Pending. With abilities, a failed check
+// that an ability can re-roll waits too.
+func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet content.Investigator, queue []content.Effect, abilities bool) (Game, error) {
 	for len(queue) > 0 {
 		effect := queue[0]
 		queue = queue[1:]
@@ -49,7 +50,7 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 		case content.EffectGain:
 			change(state, sheet, effect.Stat, effect.Amount)
 		case content.EffectLose:
-			change(state, sheet, effect.Stat, -effect.Amount)
+			change(state, sheet, effect.Stat, -lossAfterAbility(sheet, effect))
 		case content.EffectPending:
 			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
 		case content.EffectCheck:
@@ -58,8 +59,11 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 				return game, err
 			}
 			game.LastCheck = recordOf(state.ID, effect.Skill, result)
-			if !result.Passed && state.Clues > 0 {
-				game.Pending = &PendingCheck{Check: effect, Rest: slices.Clone(queue)}
+			if waitsForPlayer(loaded, game, abilities) {
+				game.Pending = &PendingCheck{Check: effect, Rest: slices.Clone(queue), Abilities: abilities}
+				if abilities && canReroll(loaded, game) {
+					game.Events = append(game.Events, investigatorName(loaded, state.ID)+": check failed, the failed dice can be re-rolled")
+				}
 				return game, nil
 			}
 			queue = slices.Concat(branchOf(effect, result.Passed), queue)
@@ -68,6 +72,46 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 		}
 	}
 	return game, nil
+}
+
+// lossAfterAbility is the amount an investigator loses of a stat once their
+// ability is applied: Tough reduces each Stamina loss, to a minimum of 0.
+//
+// Rulebook: Michael McGlen's sheet - he reduces all Stamina loss he suffers by 1.
+func lossAfterAbility(sheet content.Investigator, effect content.Effect) int {
+	if effect.Stat == content.StatStamina && hasRule(sheet, content.AbilityReduceStaminaLoss) {
+		return max(effect.Amount-staminaLossReduction, 0)
+	}
+	return effect.Amount
+}
+
+// waitsForPlayer says whether the check just rolled failed and the player can
+// still do something about it: spend clues, or with abilities re-roll the
+// failed dice.
+//
+// Rulebook: "Skill Checks" - after rolling, the investigator may spend clue
+// tokens; Mandy Thompson's sheet - the failed dice can be rerolled.
+func waitsForPlayer(loaded content.Content, game Game, abilities bool) bool {
+	if game.LastCheck.Passed {
+		return false
+	}
+	return cluesLeft(game) || (abilities && canReroll(loaded, game))
+}
+
+// cluesLeft says whether the investigator of the last check has a clue to spend.
+func cluesLeft(game Game) bool {
+	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == game.LastCheck.Investigator })
+	return index >= 0 && game.Investigators[index].Clues > 0
+}
+
+// canReroll says whether the last check has a die that did not succeed and an
+// ability that nobody has spent yet can re-roll it.
+func canReroll(loaded content.Content, game Game) bool {
+	if !slices.ContainsFunc(game.LastCheck.Dice, func(face int) bool { return face < successFace }) {
+		return false
+	}
+	_, ok := rerollerIndex(loaded, game)
+	return ok
 }
 
 func branchOf(check content.Effect, passed bool) []content.Effect {
