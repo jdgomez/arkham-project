@@ -177,6 +177,20 @@ func TestKeepingTheRollAppliesTheFailureBranchAndKeepsTheAbility(t *testing.T) {
 	}
 }
 
+// Keeping the roll returns a new game: the one it was given stays as it was.
+func TestKeepingTheRollDoesNotChangeTheGameItWasGiven(t *testing.T) {
+	waiting := failedCheckOf(t, "mandy-thompson", []int{4, 2})
+	before := slices.Clone(waiting.Investigators)
+
+	if _, err := engine.Apply(loadContent(t), waiting, keepRoll); err != nil {
+		t.Fatalf("Apply returned error: %v", err)
+	}
+
+	if !reflect.DeepEqual(waiting.Investigators, before) {
+		t.Errorf("investigators = %+v, want %+v", waiting.Investigators, before)
+	}
+}
+
 // Once spent, the ability is not offered again that turn: a second failed check
 // resolves at once. On the next turn it is offered again.
 func TestMandysAbilityIsNotOfferedAgainUntilTheNextTurn(t *testing.T) {

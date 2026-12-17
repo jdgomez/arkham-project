@@ -123,6 +123,7 @@ func pendingOf(loaded content.Content, game Game) (PendingCheck, int, content.In
 func resolvePending(loaded content.Content, dice Dice, game Game, index int, sheet content.Investigator) (Game, error) {
 	pending := *game.Pending
 	game.Pending = nil
+	game.Investigators = slices.Clone(game.Investigators)
 	game.Events = slices.Clone(game.Events)
 	queue := slices.Concat(branchOf(pending.Check, game.LastCheck.Passed), pending.Rest)
 	return applyQueue(loaded, dice, game, index, sheet, queue, pending.Abilities)
