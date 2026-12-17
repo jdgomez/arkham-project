@@ -9,7 +9,7 @@ TOOL := go tool -modfile=../tools/go.mod
 test: test-backend test-frontend e2e
 
 test-backend:
-	cd backend && go test ./...
+	cd backend && go test -count=1 ./...
 
 test-frontend: frontend/node_modules
 	cd frontend && npm test
