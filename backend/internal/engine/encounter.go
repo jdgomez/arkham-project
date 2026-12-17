@@ -202,8 +202,8 @@ func appendChange(events []string, name string, stat content.Stat, real int) []s
 // the stat is already at its maximum when a gain of Stamina or Sanity changes
 // nothing, so the player sees why.
 //
-// Rulebook: "Stamina and Sanity" - an investigator cannot gain Stamina or
-// Sanity above the maximum on their sheet.
+// Rulebook: "Arkham Encounters" - Stamina and Sanity cannot exceed the maximum
+// printed on the investigator sheet.
 func appendGain(events []string, name string, effect content.Effect, real int) []string {
 	atMaximum := real == 0 && effect.Amount > 0 && (effect.Stat == content.StatStamina || effect.Stat == content.StatSanity)
 	if atMaximum {
