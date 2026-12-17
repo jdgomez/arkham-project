@@ -49,7 +49,7 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 		state := &game.Investigators[index]
 		switch effect.Type {
 		case content.EffectGain:
-			game.Events = appendChange(game.Events, sheet.Name, effect.Stat, change(state, sheet, effect.Stat, effect.Amount))
+			game.Events = appendGain(game.Events, sheet.Name, effect, change(state, sheet, effect.Stat, effect.Amount))
 		case content.EffectLose:
 			if applyLoss(&game, state, sheet, effect, len(queue) > 0) {
 				return game, nil
@@ -84,7 +84,11 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 // Rulebook: "Knocked Unconscious" and "Driven Insane" - the investigator is
 // moved to the hospital or asylum, so the encounter is over.
 func applyLoss(game *Game, state *InvestigatorState, sheet content.Investigator, effect content.Effect, effectsLeft bool) bool {
-	game.Events = appendChange(game.Events, sheet.Name, effect.Stat, change(state, sheet, effect.Stat, -lossAfterAbility(sheet, effect)))
+	loss := lossAfterAbility(sheet, effect)
+	if prevented := effect.Amount - loss; prevented > 0 {
+		game.Events = append(game.Events, fmt.Sprintf("%s: Tough prevents %d Stamina loss", sheet.Name, prevented))
+	}
+	game.Events = appendChange(game.Events, sheet.Name, effect.Stat, change(state, sheet, effect.Stat, -loss))
 	event := collapse(state, sheet, effect.Stat)
 	if event == "" {
 		return false
@@ -192,6 +196,20 @@ func appendChange(events []string, name string, stat content.Stat, real int) []s
 		return append(events, fmt.Sprintf("%s: lose %d %s", name, -real, statName(stat)))
 	}
 	return events
+}
+
+// appendGain adds the event of a gain: the change that really happened, or that
+// the stat is already at its maximum when a gain of Stamina or Sanity changes
+// nothing, so the player sees why.
+//
+// Rulebook: "Arkham Encounters" - Stamina and Sanity cannot exceed the maximum
+// printed on the investigator sheet.
+func appendGain(events []string, name string, effect content.Effect, real int) []string {
+	atMaximum := real == 0 && effect.Amount > 0 && (effect.Stat == content.StatStamina || effect.Stat == content.StatSanity)
+	if atMaximum {
+		return append(events, fmt.Sprintf("%s: %s already at maximum", name, statName(effect.Stat)))
+	}
+	return appendChange(events, name, effect.Stat, real)
 }
 
 // halves is the divisor of "half their clues".

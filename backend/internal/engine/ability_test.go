@@ -257,11 +257,16 @@ func TestMichaelsToughReducesEveryStaminaLossByOne(t *testing.T) {
 		effect       content.Effect
 		wantStamina  int
 		wantSanity   int
+		wantEvents   []string
 	}{
-		{"Michael loses 2 Stamina and 1 is left to lose", "michael-mcglen", loseOf(content.StatStamina, 2), 6, 3},
-		{"Michael loses 1 Stamina and loses none", "michael-mcglen", loseOf(content.StatStamina, 1), 7, 3},
-		{"Michael loses 3 Sanity and is not reduced", "michael-mcglen", loseOf(content.StatSanity, 3), 7, 1},
-		{"Mandy loses 2 Stamina in full", "mandy-thompson", loseOf(content.StatStamina, 2), 3, 5},
+		{"Michael loses 2 Stamina and 1 is left to lose", "michael-mcglen", loseOf(content.StatStamina, 2), 6, 3,
+			[]string{"Michael McGlen: Tough prevents 1 Stamina loss", "Michael McGlen: lose 1 Stamina"}},
+		{"Michael loses 1 Stamina and loses none", "michael-mcglen", loseOf(content.StatStamina, 1), 7, 3,
+			[]string{"Michael McGlen: Tough prevents 1 Stamina loss"}},
+		{"Michael loses 3 Sanity and is not reduced", "michael-mcglen", loseOf(content.StatSanity, 3), 7, 1,
+			[]string{"Michael McGlen: lose 3 Sanity", "Michael McGlen: driven insane"}},
+		{"Mandy loses 2 Stamina in full", "mandy-thompson", loseOf(content.StatStamina, 2), 3, 5,
+			[]string{"Mandy Thompson: lose 2 Stamina"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -273,6 +278,9 @@ func TestMichaelsToughReducesEveryStaminaLossByOne(t *testing.T) {
 			state := stateOfInvestigator(t, got, test.investigator)
 			if state.Stamina != test.wantStamina || state.Sanity != test.wantSanity {
 				t.Errorf("Stamina, Sanity = %d, %d; want %d, %d", state.Stamina, state.Sanity, test.wantStamina, test.wantSanity)
+			}
+			if !slices.Equal(got.Events, test.wantEvents) {
+				t.Errorf("events = %q, want %q", got.Events, test.wantEvents)
 			}
 		})
 	}

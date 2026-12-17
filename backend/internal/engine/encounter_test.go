@@ -117,14 +117,17 @@ func TestApplyingEffectsLeavesTheOtherInvestigatorsAlone(t *testing.T) {
 func TestApplyingEffectsDoesNotChangeTheGivenGame(t *testing.T) {
 	tests := []struct {
 		name    string
+		id      string
 		before  func(*engine.InvestigatorState)
 		effects []content.Effect
 	}{
-		{"a gain", func(*engine.InvestigatorState) {},
+		{"a gain", "mandy-thompson", func(*engine.InvestigatorState) {},
 			[]content.Effect{{Type: content.EffectGain, Stat: content.StatClues, Amount: 1}}},
-		{"a pending effect, which adds an event", func(*engine.InvestigatorState) {},
+		{"a pending effect, which adds an event", "mandy-thompson", func(*engine.InvestigatorState) {},
 			[]content.Effect{{Type: content.EffectPending, Text: "Not done yet."}}},
-		{"a loss down to 0, which collapses and adds events",
+		{"a Stamina loss that Tough reduces, which adds events", "michael-mcglen", func(*engine.InvestigatorState) {},
+			[]content.Effect{{Type: content.EffectLose, Stat: content.StatStamina, Amount: 2}}},
+		{"a loss down to 0, which collapses and adds events", "mandy-thompson",
 			func(s *engine.InvestigatorState) { s.Stamina = 1; s.Clues = 4 },
 			[]content.Effect{
 				{Type: content.EffectLose, Stat: content.StatStamina, Amount: 1},
@@ -133,12 +136,12 @@ func TestApplyingEffectsDoesNotChangeTheGivenGame(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			game := withInvestigator(t, demoGame(t), "mandy-thompson", test.before)
+			game := withInvestigator(t, demoGame(t), test.id, test.before)
 			game.Events = []string{"earlier event"}
 			wantInvestigators := slices.Clone(game.Investigators)
 			wantEvents := slices.Clone(game.Events)
 
-			got, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson", test.effects)
+			got, err := engine.ApplyEffects(loadContent(t), game, test.id, test.effects)
 
 			if err != nil {
 				t.Fatalf("ApplyEffects returned error: %v", err)
@@ -270,8 +273,9 @@ func withInvestigator(t *testing.T, game engine.Game, id string, change func(*en
 }
 
 // An effect reports what it really changed: a gain that changes nothing because
-// the value is at its maximum reports no event, and a gain or loss that is cut
-// short by a limit reports the amount actually changed.
+// the value is at its maximum says so (S11, superseding S10's "no event"), and
+// a gain or loss that is cut short by a limit reports the amount actually
+// changed.
 func TestEffectEventsReportTheRealChange(t *testing.T) {
 	// Michael: Stamina 7/7, Sanity 3/3. Mandy: $6.
 	tests := []struct {
@@ -281,9 +285,12 @@ func TestEffectEventsReportTheRealChange(t *testing.T) {
 		effects      []content.Effect
 		wantEvents   []string
 	}{
-		{"gain at the maximum changes nothing", "michael-mcglen", nil,
+		{"gain of Stamina at the maximum says so", "michael-mcglen", nil,
 			[]content.Effect{{Type: content.EffectGain, Stat: content.StatStamina, Amount: 2}},
-			nil},
+			[]string{"Michael McGlen: Stamina already at maximum"}},
+		{"gain of Sanity at the maximum says so", "michael-mcglen", nil,
+			[]content.Effect{{Type: content.EffectGain, Stat: content.StatSanity, Amount: 1}},
+			[]string{"Michael McGlen: Sanity already at maximum"}},
 		{"gain cut short by the maximum reports the real gain", "michael-mcglen",
 			func(s *engine.InvestigatorState) { s.Stamina = 6 },
 			[]content.Effect{{Type: content.EffectGain, Stat: content.StatStamina, Amount: 3}},

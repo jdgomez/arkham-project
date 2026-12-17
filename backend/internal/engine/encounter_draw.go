@@ -201,8 +201,15 @@ type seededDice struct {
 
 // Roll returns the next die of the game, from 1 to 6.
 func (d *seededDice) Roll() int {
-	source := rand.New(rand.NewPCG(uint64(d.seed), uint64(d.rolled)+rollStream))
+	face := faceOf(d.seed, d.rolled)
 	d.rolled++
+	return face
+}
+
+// faceOf is the face of the die rolled after the given number of dice; tests
+// replace it to state their dice (see export_test.go).
+var faceOf = func(seed int64, rolled int) int {
+	source := rand.New(rand.NewPCG(uint64(seed), uint64(rolled)+rollStream))
 	return source.IntN(diceFaces) + 1
 }
 
