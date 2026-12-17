@@ -53,6 +53,11 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 			change(state, sheet, effect.Stat, -lossAfterAbility(sheet, effect))
 			if event := collapse(state, sheet, effect.Stat); event != "" {
 				game.Events = append(game.Events, event)
+				if len(queue) > 0 || game.Choice != nil {
+					game.Events = append(game.Events, sheet.Name+": the rest of the encounter is skipped")
+				}
+				game.Choice = nil
+				return game, nil
 			}
 		case content.EffectPending:
 			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
@@ -163,7 +168,8 @@ const halves = 2
 // the event, or "" when the stat is not 0.
 //
 // Rulebook: "Knocked Unconscious" and "Driven Insane". St. Mary's Hospital and
-// Arkham Asylum are not on the MVP map, so the move is left out.
+// Arkham Asylum are not on the MVP map, so the move is left out; the caller
+// still ends the encounter, as the move to the hospital or asylum would.
 func collapse(state *InvestigatorState, sheet content.Investigator, stat content.Stat) string {
 	var event string
 	switch {
