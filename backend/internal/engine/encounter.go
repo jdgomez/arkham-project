@@ -34,8 +34,17 @@ func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id strin
 	}
 	game.Investigators = slices.Clone(game.Investigators)
 	game.Events = slices.Clone(game.Events)
-	state := &game.Investigators[index]
-	for _, effect := range effects {
+	return applyQueue(loaded, dice, game, index, sheet, effects)
+}
+
+// applyQueue applies the effects in order. A check puts its branch in front of
+// the effects still to apply; a failed check the investigator can spend clues
+// on stops the queue and waits in Game.Pending.
+func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet content.Investigator, queue []content.Effect) (Game, error) {
+	for len(queue) > 0 {
+		effect := queue[0]
+		queue = queue[1:]
+		state := &game.Investigators[index]
 		switch effect.Type {
 		case content.EffectGain:
 			change(state, sheet, effect.Stat, effect.Amount)
@@ -44,16 +53,43 @@ func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id strin
 		case content.EffectPending:
 			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
 		case content.EffectCheck:
-			var err error
-			if game, err = resolveCheck(loaded, dice, game, index, sheet, effect); err != nil {
+			result, err := rollCheckEffect(dice, game, *state, sheet, effect)
+			if err != nil {
 				return game, err
 			}
-			state = &game.Investigators[index]
+			game.LastCheck = recordOf(state.ID, effect.Skill, result)
+			if !result.Passed && state.Clues > 0 {
+				game.Pending = &PendingCheck{Check: effect, Rest: slices.Clone(queue)}
+				return game, nil
+			}
+			queue = slices.Concat(branchOf(effect, result.Passed), queue)
 		default:
 			return game, fmt.Errorf("applying effects: unknown effect type %q", effect.Type)
 		}
 	}
 	return game, nil
+}
+
+func branchOf(check content.Effect, passed bool) []content.Effect {
+	if passed {
+		return check.OnSuccess
+	}
+	return check.OnFailure
+}
+
+func recordOf(id string, skill content.Skill, result CheckResult) *CheckRecord {
+	return &CheckRecord{Investigator: id, Skill: skill, Dice: result.Dice, Successes: result.Successes, Passed: result.Passed}
+}
+
+func rollCheckEffect(dice Dice, game Game, state InvestigatorState, sheet content.Investigator, effect content.Effect) (CheckResult, error) {
+	if dice == nil {
+		return CheckResult{}, errors.New("applying effects: a check needs dice")
+	}
+	skill, err := skillValue(sheet, state, effect.Skill)
+	if err != nil {
+		return CheckResult{}, fmt.Errorf("applying effects: %w", err)
+	}
+	return RollCheck(dice, skill, effect.Modifier, effect.Required), nil
 }
 
 // change adds delta to a value of the investigator, keeping it between 0 and
@@ -94,30 +130,4 @@ func skillValue(sheet content.Investigator, state InvestigatorState, skill conte
 	default:
 		return skills.Luck, nil
 	}
-}
-
-// resolveCheck rolls the check for the investigator at index, whose sheet is
-// given, and applies the branch the dice decide.
-//
-// Rulebook: "Skill Checks" - the success or failure branch is applied to the
-// dice rolled.
-func resolveCheck(loaded content.Content, dice Dice, game Game, index int, sheet content.Investigator, effect content.Effect) (Game, error) {
-	if dice == nil {
-		return game, errors.New("applying effects: a check needs dice")
-	}
-	state := game.Investigators[index]
-	skill, err := skillValue(sheet, state, effect.Skill)
-	if err != nil {
-		return game, fmt.Errorf("applying effects: %w", err)
-	}
-	result := RollCheck(dice, skill, effect.Modifier, effect.Required)
-	game.LastCheck = &CheckRecord{
-		Investigator: state.ID, Skill: effect.Skill,
-		Dice: result.Dice, Successes: result.Successes, Passed: result.Passed,
-	}
-	branch := effect.OnFailure
-	if result.Passed {
-		branch = effect.OnSuccess
-	}
-	return ApplyEffectsWithDice(loaded, dice, game, state.ID, branch)
 }

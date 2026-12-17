@@ -35,6 +35,15 @@ export const ActionEndMovement: ActionType = "End movement";
  */
 export const ActionEncounter: ActionType = "Draw encounter";
 /**
+ * ActionSpendClue spends one clue of the investigator whose check just failed
+ * to roll one more die.
+ */
+export const ActionSpendClue: ActionType = "Spend clue";
+/**
+ * ActionStopSpending keeps the dice rolled so far and resolves the check.
+ */
+export const ActionStopSpending: ActionType = "Stop spending clues";
+/**
  * Slider names a slider pair of an investigator sheet.
  */
 export const SliderSpeedSneak = "speed-sneak";
@@ -87,6 +96,14 @@ export interface CheckRecord {
   successes: number /* int */;
   passed: boolean;
 }
+/**
+ * PendingCheck is a failed check waiting for the investigator to spend clues
+ * or stop. Rest holds the effects still to apply after the check.
+ */
+export interface PendingCheck {
+  check: any /* content.Effect */;
+  rest: any /* content.Effect */[];
+}
 
 //////////
 // source: encounter_draw.go
@@ -138,6 +155,10 @@ export interface Game {
    * LastCheck is the last skill check rolled; it stays until the next check replaces it.
    */
   lastCheck?: CheckRecord;
+  /**
+   * Pending is the failed check the investigator may still spend clues on.
+   */
+  pending?: PendingCheck;
   /**
    * Rolls counts the dice rolled so far, so the seed gives each die its face.
    */
