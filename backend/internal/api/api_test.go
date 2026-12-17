@@ -216,3 +216,46 @@ func TestPostThatCannotComposeTheViewFailsAndTheGameIsUnchanged(t *testing.T) {
 		t.Errorf("game = %+v, want it unchanged: %+v", after, broken)
 	}
 }
+
+// A game whose active investigator is not in the game is corrupt: showing it
+// and acting on it fail loudly, never as a normal-looking turn.
+func corruptServer(t *testing.T) (http.Handler, *games.Memory, engine.Game) {
+	t.Helper()
+	loaded, err := contentyaml.Load(os.DirFS("../../../content"))
+	if err != nil {
+		t.Fatalf("loading content: %v", err)
+	}
+	corrupt, err := engine.DemoGame(loaded)
+	if err != nil {
+		t.Fatalf("setting up the demo game: %v", err)
+	}
+	corrupt.Active = "ghost"
+	store := games.NewMemory()
+	store.Put("corrupt", corrupt)
+	return api.NewHandler(store, loaded), store, corrupt
+}
+
+func TestGetAGameWithAnUnknownInvestigatorFails(t *testing.T) {
+	handler, _, _ := corruptServer(t)
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/games/corrupt", nil))
+
+	if response.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, want %d", response.Code, http.StatusInternalServerError)
+	}
+}
+
+func TestPostOnAGameWithAnUnknownInvestigatorFailsAndTheGameIsUnchanged(t *testing.T) {
+	handler, store, corrupt := corruptServer(t)
+
+	response := post(handler, "/games/corrupt/actions", `{"type":"Done"}`)
+
+	if response.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, want %d", response.Code, http.StatusInternalServerError)
+	}
+	after, _ := store.Get("corrupt")
+	if !reflect.DeepEqual(after, corrupt) {
+		t.Errorf("game = %+v, want it unchanged: %+v", after, corrupt)
+	}
+}
