@@ -175,17 +175,33 @@ func (c Content) validateCard(card EncounterCard, districts map[string][]string)
 }
 
 // validateEffects checks a list of effects. A choice must be the last of its
-// list: the player decides it before anything after it could happen.
+// list: the player decides it before anything after it could happen. The same
+// holds for a choice nested in the branches of an effect: nothing may follow an
+// effect that contains one.
 func validateEffects(effects []Effect) error {
 	for i, effect := range effects {
-		if effect.Type == EffectChoice && i != len(effects)-1 {
-			return errors.New("a choice must be the last effect of its list")
+		if i != len(effects)-1 && containsChoice(effect) {
+			return errors.New("a choice must be the last effect of its list, and no effect with a choice in its branches may be followed by another")
 		}
 		if err := validateEffect(effect); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// containsChoice says whether the effect is a choice or has one in any of its
+// branches, at any depth.
+func containsChoice(effect Effect) bool {
+	if effect.Type == EffectChoice {
+		return true
+	}
+	for _, branch := range [][]Effect{effect.OnSuccess, effect.OnFailure, effect.OnAccept, effect.OnDecline} {
+		if slices.ContainsFunc(branch, containsChoice) {
+			return true
+		}
+	}
+	return false
 }
 
 func validateChoice(effect Effect) error {

@@ -154,6 +154,17 @@ func TestWithEncountersFailsOnInvalidCards(t *testing.T) {
 			[]string{"university-1", "library", "last"},
 		},
 		{
+			"a choice inside the success branch of a check that another effect follows",
+			func(c *[]content.EncounterCard) {
+				check := content.Effect{
+					Type: content.EffectCheck, Skill: content.SkillLore, Required: 1,
+					OnSuccess: []content.Effect{validChoice(4, nil)},
+				}
+				(*c)[0].Entries[0].Effects = []content.Effect{check, {Type: content.EffectGain, Stat: content.StatClues, Amount: 1}}
+			},
+			[]string{"university-1", "library", "choice"},
+		},
+		{
 			"a choice whose decline branch has an effect of an unknown type",
 			func(c *[]content.EncounterCard) {
 				(*c)[0].Entries[0].Effects[0] = validChoice(4, []content.Effect{{Type: "teleport"}})
