@@ -115,17 +115,44 @@ func TestApplyingEffectsLeavesTheOtherInvestigatorsAlone(t *testing.T) {
 }
 
 func TestApplyingEffectsDoesNotChangeTheGivenGame(t *testing.T) {
-	game := demoGame(t)
-	before := stateOfInvestigator(t, game, "mandy-thompson")
-
-	_, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson",
-		[]content.Effect{{Type: content.EffectGain, Stat: content.StatClues, Amount: 1}})
-
-	if err != nil {
-		t.Fatalf("ApplyEffects returned error: %v", err)
+	tests := []struct {
+		name    string
+		before  func(*engine.InvestigatorState)
+		effects []content.Effect
+	}{
+		{"a gain", func(*engine.InvestigatorState) {},
+			[]content.Effect{{Type: content.EffectGain, Stat: content.StatClues, Amount: 1}}},
+		{"a pending effect, which adds an event", func(*engine.InvestigatorState) {},
+			[]content.Effect{{Type: content.EffectPending, Text: "Not done yet."}}},
+		{"a loss down to 0, which collapses and adds events",
+			func(s *engine.InvestigatorState) { s.Stamina = 1; s.Clues = 4 },
+			[]content.Effect{
+				{Type: content.EffectLose, Stat: content.StatStamina, Amount: 1},
+				{Type: content.EffectGain, Stat: content.StatMoney, Amount: 1},
+			}},
 	}
-	if after := stateOfInvestigator(t, game, "mandy-thompson"); !reflect.DeepEqual(after, before) {
-		t.Errorf("given game changed to %+v, want %+v", after, before)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := withInvestigator(t, demoGame(t), "mandy-thompson", test.before)
+			game.Events = []string{"earlier event"}
+			wantInvestigators := slices.Clone(game.Investigators)
+			wantEvents := slices.Clone(game.Events)
+
+			got, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson", test.effects)
+
+			if err != nil {
+				t.Fatalf("ApplyEffects returned error: %v", err)
+			}
+			if !reflect.DeepEqual(game.Investigators, wantInvestigators) {
+				t.Errorf("given investigators changed to %+v, want %+v", game.Investigators, wantInvestigators)
+			}
+			if !reflect.DeepEqual(game.Events, wantEvents) {
+				t.Errorf("given events changed to %q, want %q", game.Events, wantEvents)
+			}
+			if reflect.DeepEqual(got, game) {
+				t.Errorf("the effects changed nothing in the returned game either: %+v", got)
+			}
+		})
 	}
 }
 
