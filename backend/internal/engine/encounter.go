@@ -48,9 +48,13 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 		state := &game.Investigators[index]
 		switch effect.Type {
 		case content.EffectGain:
+			game.Events = append(game.Events, effectEvent(sheet.Name, "gain", effect))
 			change(state, sheet, effect.Stat, effect.Amount)
 		case content.EffectLose:
-			change(state, sheet, effect.Stat, -lossAfterAbility(sheet, effect))
+			game.Events = append(game.Events, effectEvent(sheet.Name, "lose", effect))
+			if applyLoss(&game, state, sheet, effect, len(queue) > 0) {
+				return game, nil
+			}
 		case content.EffectPending:
 			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
 		case content.EffectCheck:
@@ -72,6 +76,26 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 		}
 	}
 	return game, nil
+}
+
+// applyLoss applies a loss and says whether the investigator collapsed, which
+// ends the encounter: the rest of the card entry is skipped, whatever is still
+// queued or waiting as a choice.
+//
+// Rulebook: "Knocked Unconscious" and "Driven Insane" - the investigator is
+// moved to the hospital or asylum, so the encounter is over.
+func applyLoss(game *Game, state *InvestigatorState, sheet content.Investigator, effect content.Effect, effectsLeft bool) bool {
+	change(state, sheet, effect.Stat, -lossAfterAbility(sheet, effect))
+	event := collapse(state, sheet, effect.Stat)
+	if event == "" {
+		return false
+	}
+	game.Events = append(game.Events, event)
+	if effectsLeft || game.Choice != nil {
+		game.Events = append(game.Events, sheet.Name+": the rest of the encounter is skipped")
+	}
+	game.Choice = nil
+	return true
 }
 
 // lossAfterAbility is the amount an investigator loses of a stat once their
@@ -149,6 +173,33 @@ func change(state *InvestigatorState, sheet content.Investigator, stat content.S
 	case content.StatClues:
 		state.Clues = max(state.Clues+delta, 0)
 	}
+}
+
+// halves is the divisor of "half their clues".
+const halves = 2
+
+// collapse applies the MVP adaptation of being knocked unconscious (Stamina at
+// 0) or driven insane (Sanity at 0): the investigator loses half their clues,
+// rounded down, the stat is set to 1 and they stay where they are. It returns
+// the event, or "" when the stat is not 0.
+//
+// Rulebook: "Knocked Unconscious" and "Driven Insane". St. Mary's Hospital and
+// Arkham Asylum are not on the MVP map, so the move is left out; the caller
+// still ends the encounter, as the move to the hospital or asylum would.
+func collapse(state *InvestigatorState, sheet content.Investigator, stat content.Stat) string {
+	var event string
+	switch {
+	case stat == content.StatStamina && state.Stamina == 0:
+		state.Stamina = 1
+		event = sheet.Name + ": knocked unconscious"
+	case stat == content.StatSanity && state.Sanity == 0:
+		state.Sanity = 1
+		event = sheet.Name + ": driven insane"
+	default:
+		return ""
+	}
+	state.Clues -= state.Clues / halves
+	return event
 }
 
 // skillValue is the investigator's value of a skill at their slider positions.
@@ -248,4 +299,9 @@ func holdCheck(loaded content.Content, game *Game, check content.Effect, rest []
 		game.Events = append(game.Events, investigatorName(loaded, game.LastCheck.Investigator)+": check failed, the failed dice can be re-rolled")
 	}
 	return true
+}
+
+// effectEvent names a gain or loss for the view, as it is applied.
+func effectEvent(name, verb string, effect content.Effect) string {
+	return fmt.Sprintf("%s: %s %d %s", name, verb, effect.Amount, statName(effect.Stat))
 }

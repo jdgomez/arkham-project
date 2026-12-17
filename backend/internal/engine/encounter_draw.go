@@ -90,7 +90,6 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 		name = sheet.Name
 	}
 	game.Events = append(slices.Clone(game.Events), name+" draws: "+entry.Text)
-	game.Events = append(game.Events, plainEffectEvents(name, entry.Effects)...)
 	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
 	game, err := BeginEffects(loaded, dice, game, state.ID, entry.Effects)
 	if err != nil {
@@ -131,20 +130,6 @@ func entryFor(loaded content.Content, district, cardID, location string) content
 		}
 	}
 	return content.EncounterEntry{}
-}
-
-// plainEffectEvents names the gains and losses of an entry for the view.
-func plainEffectEvents(name string, effects []content.Effect) []string {
-	var events []string
-	for _, effect := range effects {
-		switch effect.Type {
-		case content.EffectGain:
-			events = append(events, fmt.Sprintf("%s: gain %d %s", name, effect.Amount, statName(effect.Stat)))
-		case content.EffectLose:
-			events = append(events, fmt.Sprintf("%s: lose %d %s", name, effect.Amount, statName(effect.Stat)))
-		}
-	}
-	return events
 }
 
 // spendClueOf runs a clue Action on the pending check with the game's seeded

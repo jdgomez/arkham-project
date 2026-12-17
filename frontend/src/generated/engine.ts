@@ -130,6 +130,10 @@ export interface PendingCheck {
 }
 
 //////////
+// source: encounter.go
+
+
+//////////
 // source: encounter_draw.go
 
 

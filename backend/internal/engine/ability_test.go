@@ -244,7 +244,8 @@ func TestTheAbilityIsNotOfferedOnAPassedCheckOrWhenNothingWaits(t *testing.T) {
 }
 
 // Rulebook: Michael's sheet - he reduces all Stamina loss he suffers by 1, to a
-// minimum of 0.
+// minimum of 0. Sanity loss is not reduced: losing his 3 Sanity drives him
+// insane, which sets it to 1 ("Driven Insane").
 func TestMichaelsToughReducesEveryStaminaLossByOne(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -255,7 +256,7 @@ func TestMichaelsToughReducesEveryStaminaLossByOne(t *testing.T) {
 	}{
 		{"Michael loses 2 Stamina and 1 is left to lose", "michael-mcglen", loseOf(content.StatStamina, 2), 6, 3},
 		{"Michael loses 1 Stamina and loses none", "michael-mcglen", loseOf(content.StatStamina, 1), 7, 3},
-		{"Michael loses 3 Sanity and is not reduced", "michael-mcglen", loseOf(content.StatSanity, 3), 7, 0},
+		{"Michael loses 3 Sanity and is not reduced", "michael-mcglen", loseOf(content.StatSanity, 3), 7, 1},
 		{"Mandy loses 2 Stamina in full", "mandy-thompson", loseOf(content.StatStamina, 2), 3, 5},
 	}
 	for _, test := range tests {
@@ -299,7 +300,7 @@ func TestOnTheDemoSeedMandyRerollsMichaelsFailedCheck(t *testing.T) {
 	if sanity := stateOfInvestigator(t, got, "michael-mcglen").Sanity; sanity != 2 {
 		t.Errorf("Michael's Sanity = %d, want 2", sanity)
 	}
-	if want := []string{"Mandy Thompson: re-rolls the failed dice"}; !slices.Equal(got.Events, want) {
+	if want := []string{"Mandy Thompson: re-rolls the failed dice", "Michael McGlen: lose 1 Sanity"}; !slices.Equal(got.Events, want) {
 		t.Errorf("events = %q, want %q", got.Events, want)
 	}
 	if want := []engine.Action{drawEncounter}; !reflect.DeepEqual(actionsOf(t, got), want) {
