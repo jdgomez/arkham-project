@@ -50,13 +50,7 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 		case content.EffectGain:
 			change(state, sheet, effect.Stat, effect.Amount)
 		case content.EffectLose:
-			change(state, sheet, effect.Stat, -lossAfterAbility(sheet, effect))
-			if event := collapse(state, sheet, effect.Stat); event != "" {
-				game.Events = append(game.Events, event)
-				if len(queue) > 0 || game.Choice != nil {
-					game.Events = append(game.Events, sheet.Name+": the rest of the encounter is skipped")
-				}
-				game.Choice = nil
+			if applyLoss(&game, state, sheet, effect, len(queue) > 0) {
 				return game, nil
 			}
 		case content.EffectPending:
@@ -80,6 +74,26 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 		}
 	}
 	return game, nil
+}
+
+// applyLoss applies a loss and says whether the investigator collapsed, which
+// ends the encounter: the rest of the card entry is skipped, whatever is still
+// queued or waiting as a choice.
+//
+// Rulebook: "Knocked Unconscious" and "Driven Insane" - the investigator is
+// moved to the hospital or asylum, so the encounter is over.
+func applyLoss(game *Game, state *InvestigatorState, sheet content.Investigator, effect content.Effect, effectsLeft bool) bool {
+	change(state, sheet, effect.Stat, -lossAfterAbility(sheet, effect))
+	event := collapse(state, sheet, effect.Stat)
+	if event == "" {
+		return false
+	}
+	game.Events = append(game.Events, event)
+	if effectsLeft || game.Choice != nil {
+		game.Events = append(game.Events, sheet.Name+": the rest of the encounter is skipped")
+	}
+	game.Choice = nil
+	return true
 }
 
 // lossAfterAbility is the amount an investigator loses of a stat once their
