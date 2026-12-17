@@ -885,3 +885,64 @@ The suites follow D17: they run against the binary of `make build` (`Makefile:18
 - **Risk:** none.
 - **Effort:** S
 - **Priority:** P3
+
+## Area 8 - Makefile, .github/workflows, tools/, .claude/flow.json
+
+Scope: `Makefile`, `.github/workflows/ci.yml`, `tools/go.mod`, `.claude/flow.json`, plus the linter configs they run (`backend/.golangci.yml`, `frontend/eslint.config.js`). Findings use the `OPS-` prefix. Playwright's own config is E2E-05 and is not repeated here.
+
+The build follows D6-D8: one `Makefile` used the same way by the owner, the agents and CI; dev tools pinned in their own module so `backend/go.mod` holds only `yaml.v3`; `make e2e` always rebuilds first; `.claude/flow.json` matches the `Makefile`. The findings are small gaps in what CI checks and how it reports.
+
+### OPS-01 - The backend tests run without the race detector, though one test exists to hammer the store concurrently
+
+- **Category:** test gap
+- **Locations:** `Makefile:11-12`, `backend/internal/api/api_test.go:129-158`, `backend/internal/games/memory.go:15-18`
+- **Evidence:** `test-backend` runs `go test -count=1 ./...`. `TestSimultaneousActionsAreAllApplied` sends bursts of 100 concurrent `End phase` posts per turn against the `sync.RWMutex`-guarded `Memory` store, but without `-race` it can only catch a lost update that happens to change the final turn count, not a data race.
+- **Proposed change:** run `go test -race -count=1 ./...` in `test-backend` (ubuntu-latest has the C toolchain `-race` needs).
+- **Benefit:** the concurrency test proves what its name claims; future shared state (D14 saved games, D20 multiplayer) is checked for free.
+- **Risk:** backend tests get slower (typically 2-5x); still seconds for this suite.
+- **Effort:** S
+- **Priority:** P2
+
+### OPS-02 - CI's Go cache key ignores backend/go.sum, and the Go version is written in two modules
+
+- **Category:** consistency, build
+- **Locations:** `.github/workflows/ci.yml:13-16`, `tools/go.mod:3`, `backend/go.mod:3`
+- **Evidence:** `setup-go` reads the version from `backend/go.mod` but keys its module cache on `cache-dependency-path: tools/go.sum` only, so a dependency change in `backend/go.sum` restores a stale cache. Both modules say `go 1.27.3`; nothing checks they stay equal, and a mismatch makes `go tool -modfile=../tools/go.mod` fetch a second toolchain.
+- **Proposed change:** list both files in `cache-dependency-path` (`backend/go.sum` and `tools/go.sum`, one per line). Either add a one-line CI check that the two `go` directives match, or extend the comment at `Makefile:3` to say both `go` directives are bumped together.
+- **Benefit:** correct cache invalidation; one obvious place to bump Go.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### OPS-03 - The generated-types drift check fails without saying what drifted, and trips on any stray file
+
+- **Category:** error reporting
+- **Locations:** `.github/workflows/ci.yml:28-31`
+- **Evidence:** `test -z "$(git status --porcelain)"` exits 1 with no output, so a failing run shows only "Process completed with exit code 1". It also fails on any untracked file a previous step leaves outside `.gitignore`, which would be misread as a `make gen` drift.
+- **Proposed change:** `make gen && git status --porcelain && git diff --exit-code` (prints the status and the diff before failing), or scope it to `git diff --exit-code -- frontend/src/generated` plus `git status --porcelain frontend/src/generated`.
+- **Benefit:** a red CI run says which file drifted and how.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### OPS-04 - CI keeps nothing from a failed run and reinstalls Playwright's browser every time
+
+- **Category:** CI diagnostics, performance
+- **Locations:** `.github/workflows/ci.yml:22-27`
+- **Evidence:** there is no `actions/upload-artifact` step for `frontend/playwright-report` or `frontend/test-results`, so an e2e failure in CI can only be studied by re-running locally on the same seed (E2E-05 adds the traces; this is where they would be kept). `npx playwright install --with-deps chromium` downloads the browser on every run with no cache.
+- **Proposed change:** add an `upload-artifact` step with `if: failure()` for both folders; cache `~/.cache/ms-playwright` keyed on the `@playwright/test` version in `frontend/package-lock.json`.
+- **Benefit:** CI failures are diagnosable from the run page; shorter runs.
+- **Risk:** none; the cache must be keyed on the Playwright version or a stale browser is restored.
+- **Effort:** S
+- **Priority:** P3
+
+### OPS-05 - CI installs the front-end dependencies outside the Makefile
+
+- **Category:** consistency, decision-review (D6)
+- **Locations:** `.github/workflows/ci.yml:22-23`, `Makefile:42-44`
+- **Evidence:** D6 makes the `Makefile` the single entry point "used the same way by the owner, the agents and CI", and `frontend/node_modules` is already a `Makefile` target (`npm ci` + `touch`). CI still runs `cd frontend && npm ci` itself, because the next step (`npx playwright install`) needs `node_modules` before any `make` target runs. Installing the browser is likewise a step a new clone needs but no target documents.
+- **Proposed change:** add a `setup` target (`setup: frontend/node_modules` then `cd frontend && npx playwright install --with-deps chromium`) and call `make setup` from CI instead of the two raw steps.
+- **Benefit:** a fresh clone and CI prepare the same way; one less path to keep in step.
+- **Risk:** none; `--with-deps` may need `sudo` locally, so the local recipe may install without it (question for the owner).
+- **Effort:** S
+- **Priority:** P3
