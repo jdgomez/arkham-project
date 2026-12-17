@@ -48,8 +48,10 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 		state := &game.Investigators[index]
 		switch effect.Type {
 		case content.EffectGain:
+			game.Events = append(game.Events, effectEvent(sheet.Name, "gain", effect))
 			change(state, sheet, effect.Stat, effect.Amount)
 		case content.EffectLose:
+			game.Events = append(game.Events, effectEvent(sheet.Name, "lose", effect))
 			if applyLoss(&game, state, sheet, effect, len(queue) > 0) {
 				return game, nil
 			}
@@ -297,4 +299,9 @@ func holdCheck(loaded content.Content, game *Game, check content.Effect, rest []
 		game.Events = append(game.Events, investigatorName(loaded, game.LastCheck.Investigator)+": check failed, the failed dice can be re-rolled")
 	}
 	return true
+}
+
+// effectEvent names a gain or loss for the view, as it is applied.
+func effectEvent(name, verb string, effect content.Effect) string {
+	return fmt.Sprintf("%s: %s %d %s", name, verb, effect.Amount, statName(effect.Stat))
 }

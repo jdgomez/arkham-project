@@ -98,7 +98,7 @@ func TestDemoSeedDrivesMichaelInsaneOnTurn11(t *testing.T) {
 		t.Errorf("Michael = Sanity %d, %d clues at %q; want Sanity 1, 0 clues at river-docks",
 			michael.Sanity, michael.Clues, michael.Location)
 	}
-	if want := []string{"Michael McGlen: driven insane"}; !reflect.DeepEqual(got.Events, want) {
+	if want := []string{"Michael McGlen: lose 1 Sanity", "Michael McGlen: driven insane"}; !reflect.DeepEqual(got.Events, want) {
 		t.Errorf("events = %q, want %q", got.Events, want)
 	}
 }

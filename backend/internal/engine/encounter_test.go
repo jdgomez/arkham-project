@@ -210,12 +210,12 @@ func TestReachingZeroStaminaOrSanityKnocksOutOrDrivesInsane(t *testing.T) {
 			func(s *engine.InvestigatorState) { s.Clues = 5; s.Stamina = 2 },
 			[]content.Effect{{Type: content.EffectLose, Stat: content.StatStamina, Amount: 3}},
 			func(s *engine.InvestigatorState) { s.Clues = 3; s.Stamina = 1 },
-			[]string{"Mandy Thompson: knocked unconscious"}},
+			[]string{"Mandy Thompson: lose 3 Stamina", "Mandy Thompson: knocked unconscious"}},
 		{"3 clues and Sanity 1, losing 1 Sanity",
 			func(s *engine.InvestigatorState) { s.Clues = 3; s.Sanity = 1 },
 			[]content.Effect{{Type: content.EffectLose, Stat: content.StatSanity, Amount: 1}},
 			func(s *engine.InvestigatorState) { s.Clues = 2; s.Sanity = 1 },
-			[]string{"Mandy Thompson: driven insane"}},
+			[]string{"Mandy Thompson: lose 1 Sanity", "Mandy Thompson: driven insane"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -250,8 +250,8 @@ func TestLosingToAboveZeroDoesNotKnockOut(t *testing.T) {
 		t.Fatalf("ApplyEffects returned error: %v", err)
 	}
 	state := stateOfInvestigator(t, got, "mandy-thompson")
-	if state.Stamina != 1 || state.Clues != 4 || len(got.Events) != 0 {
-		t.Errorf("state = %+v, events = %q; want Stamina 1, 4 clues, no events", state, got.Events)
+	if state.Stamina != 1 || state.Clues != 4 || !slices.Equal(got.Events, []string{"Mandy Thompson: lose 4 Stamina"}) {
+		t.Errorf("state = %+v, events = %q; want Stamina 1, 4 clues, only the loss line", state, got.Events)
 	}
 }
 
@@ -293,19 +293,19 @@ func TestCollapsingEndsTheEncounter(t *testing.T) {
 	}{
 		{"two losses in one entry collapse once", 4,
 			[]content.Effect{lose(1), lose(1)}, 2, 0,
-			[]string{"Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
+			[]string{"Mandy Thompson: lose 1 Stamina", "Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
 		{"a gain after the collapse is not applied", 0,
 			[]content.Effect{lose(1), gainMoney}, 0, 0,
-			[]string{"Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
+			[]string{"Mandy Thompson: lose 1 Stamina", "Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
 		{"a collapse inside a check branch skips the effects of the outer list", 0,
 			[]content.Effect{failedCheck, gainMoney}, 0, 0,
-			[]string{"Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
+			[]string{"Mandy Thompson: lose 1 Stamina", "Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
 		{"a choice waiting in the entry is dropped by the collapse", 0,
 			[]content.Effect{{Type: content.EffectChoice, Text: "Pay?", Cost: 1, OnAccept: []content.Effect{gainMoney}}, lose(1)}, 0, 0,
-			[]string{"Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
+			[]string{"Mandy Thompson: lose 1 Stamina", "Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
 		{"a collapse with nothing left to apply reports no skip", 4,
 			[]content.Effect{lose(1)}, 2, 0,
-			[]string{"Mandy Thompson: knocked unconscious"}, 1},
+			[]string{"Mandy Thompson: lose 1 Stamina", "Mandy Thompson: knocked unconscious"}, 1},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -300,7 +300,7 @@ func TestOnTheDemoSeedMandyRerollsMichaelsFailedCheck(t *testing.T) {
 	if sanity := stateOfInvestigator(t, got, "michael-mcglen").Sanity; sanity != 2 {
 		t.Errorf("Michael's Sanity = %d, want 2", sanity)
 	}
-	if want := []string{"Mandy Thompson: re-rolls the failed dice"}; !slices.Equal(got.Events, want) {
+	if want := []string{"Mandy Thompson: re-rolls the failed dice", "Michael McGlen: lose 1 Sanity"}; !slices.Equal(got.Events, want) {
 		t.Errorf("events = %q, want %q", got.Events, want)
 	}
 	if want := []engine.Action{drawEncounter}; !reflect.DeepEqual(actionsOf(t, got), want) {
