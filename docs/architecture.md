@@ -131,6 +131,12 @@ _2026-12-17_ - decided by the owner
 
 A skill check nested in any encounter branch, including a choice branch, pauses like a top-level check, offering clue spending and abilities. The project replicates the board game and never adapts it.
 
+### D21 - Unconscious and insane: MVP adaptation, and collapsing ends the encounter
+_2026-12-17_ - decided by the owner
+
+- **MVP adaptation:** an investigator who reaches 0 Stamina is knocked unconscious, and one who reaches 0 Sanity is driven insane. They lose half their clues, rounded down, the stat is set to 1, and they **stay where they are**, because St. Mary's Hospital and Arkham Asylum are not on the MVP map yet. Revert the "stay in place" part when those locations exist. Reaching 0 in both (devoured) is out of the MVP.
+- **Collapsing ends the encounter:** in the board game the investigator is moved to the hospital or asylum, so the encounter is over. Once an investigator collapses, the rest of that card entry is not applied (later effects, effects in outer lists, branches and choices still waiting), so nobody collapses twice in one encounter. The MVP keeps this even though they stay in place.
+
 ## Front end
 
 ### D15 - Svelte 5 SPA without SvelteKit
