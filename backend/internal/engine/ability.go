@@ -59,6 +59,10 @@ func BeginEffects(loaded content.Content, dice Dice, game Game, id string, effec
 // use is spent for the turn. If the check still fails and the investigator has
 // clues, it keeps waiting for them; otherwise the branch the dice decide and the
 // effects after the check are applied.
+//
+// Rulebook: Mandy Thompson's sheet - she may reroll the dice that did not
+// succeed, once per turn; "Skill Checks" - after rolling, clue tokens can still
+// be spent, and then the success or failure branch is applied.
 func ResumeCheck(loaded content.Content, dice Dice, game Game, useAbility bool) (Game, error) {
 	_, index, sheet, err := pendingOf(loaded, game)
 	if err != nil {

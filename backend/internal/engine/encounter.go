@@ -88,6 +88,9 @@ func lossAfterAbility(sheet content.Investigator, effect content.Effect) int {
 // waitsForPlayer says whether the check just rolled failed and the player can
 // still do something about it: spend clues, or with abilities re-roll the
 // failed dice.
+//
+// Rulebook: "Skill Checks" - after rolling, the investigator may spend clue
+// tokens; Mandy Thompson's sheet - the failed dice can be rerolled.
 func waitsForPlayer(loaded content.Content, game Game, abilities bool) bool {
 	if game.LastCheck.Passed {
 		return false
