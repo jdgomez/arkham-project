@@ -121,10 +121,10 @@ _2026-12-14_
 
 `engine.Apply` and `engine.AvailableActions` take `content.Content` as their first argument. The Game State keeps referencing content by id only.
 
-### D19 - Investigator abilities are display-only content for now
-_2026-12-14_
+### D19 - Investigator abilities have a rule in YAML, applied by the engine
+_2026-12-14_, updated 2026-12-17 - decided by the owner
 
-An investigator's ability (name and text) is display-only content in YAML. Where the mechanics (and possibly the text) live is decided when abilities are implemented (milestone B, S7).
+An investigator's ability has a name, a text and a `rule` in YAML. The `rule` names the mechanic the engine applies (`reroll-failed-dice` for Mandy Thompson, `reduce-stamina-loss` for Michael McGlen); the loader rejects an unknown rule. The text is display-only: the engine never reads it, so the sheet text and the rule are kept in step by hand, and every ability with a `rule` has its test and cites the investigator sheet in the function that applies it.
 
 ### D20 - Checks in encounter branches pause like in the board game
 _2026-12-17_ - decided by the owner
@@ -136,6 +136,26 @@ _2026-12-17_ - decided by the owner
 
 - **MVP adaptation:** an investigator who reaches 0 Stamina is knocked unconscious, and one who reaches 0 Sanity is driven insane. They lose half their clues, rounded down, the stat is set to 1, and they **stay where they are**, because St. Mary's Hospital and Arkham Asylum are not on the MVP map yet. Revert the "stay in place" part when those locations exist. Reaching 0 in both (devoured) is out of the MVP.
 - **Collapsing ends the encounter:** in the board game the investigator is moved to the hospital or asylum, so the encounter is over. Once an investigator collapses, the rest of that card entry is not applied (later effects, effects in outer lists, branches and choices still waiting), so nobody collapses twice in one encounter. The MVP keeps this even though they stay in place.
+- **Clue loss is half the clues, rounded down:** the investigator keeps `clues - floor(clues / 2)`, so 5 clues leave 3, 3 leave 2 and 1 leaves 1. A loss inside a check branch (pass or fail) can knock the investigator out or drive them insane too, with the same effect and the same end of the encounter.
+
+### D22 - Pauses in the middle of an encounter
+_2026-12-17_ - decided by the owner
+
+An encounter stops and waits for the player in three cases. While it waits, `AvailableActions` lists only what answers the pause (the pause is checked first, in this order: check pause, then choice), and everything else is unavailable. The state of every pause is plain JSON in the Game State, so a saved game (D14) keeps it.
+
+- **Clue pause:** a failed check with at least 1 clue to spend sets `Game.Pending` (the check effect, the effects queued behind it and whether abilities apply). "Spend clue" spends one clue and rolls one more die; the check resolves when it passes or no clues are left. "Stop spending clues" resolves it with the dice rolled so far. Resolving applies the branch the dice decide, then the queued effects.
+- **Ability pause:** when the investigator's ability can re-roll the failed dice (Mandy's, once per turn), the same `Game.Pending` also offers "Use ability" and "Keep roll", even with no clues left.
+- **Choice pause:** a choice effect sets `Game.Choice` (investigator, text, cost, accept and decline effects) until the player accepts (when they can pay the cost) or declines. It blocks every other action.
+
+A check nested in any branch pauses the same way (D20), with the effects waiting behind it kept in `Pending.Rest`.
+
+### D23 - Encounter content rules
+_2026-12-17_ - decided by the owner
+
+- **Delayed lives in the investigator's state** (`InvestigatorState.Delayed`): a delayed investigator skips their next Movement.
+- **A choice is the last effect of its list**, also inside the branches of a check; the loader rejects an entry where an effect follows a choice, or follows an effect with a choice in its branches. This is a current constraint of the engine, not a game rule: when a printed card has effects after a choice, the loader fails loudly at transcription time and the rule is revisited then (the queue of effects would have to stop at the choice and keep the rest queued).
+- **Move targets are validated at load:** every move effect, including those in branches, must go to an existing area (location or street).
+- **Gain and lose events:** applying a stat effect adds an event "<name>: gain N <stat>" or "lose N <stat>" for the change that really happened, inside check branches too; a change of 0 reports nothing.
 
 ## Front end
 
