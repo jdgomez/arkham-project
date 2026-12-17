@@ -178,3 +178,130 @@ Overall the turn flow is small, readable and well commented with rulebook citati
 - **Risk:** none at today's sizes; only worth doing together with nearby changes.
 - **Effort:** S
 - **Priority:** P3
+
+## Area 2 - backend/internal/engine: checks, abilities, encounters, effects
+
+Scope: `encounter.go` (the effect queue, gains and losses, collapse, choices, moves and delays), `check.go` (rolling, clue spending, the pending check), `ability.go` (re-rolls and Tough), and the effect-event half of `encounter_draw.go` (`nameOf`, `statName`). The tests of these files are area 3; the `content.Effect` type and its validation are area 4.
+
+The effect queue (`applyQueue`) is a good core: one loop, a queue that branches are pushed onto, and pauses expressed as state (`Pending`, `Choice`). The findings are about what grew around it during milestone B: a second, test-only mode of the queue, three copies of the success-counting rule, two near-identical check types, and an asymmetry between clues and the re-roll ability.
+
+### ENG-16 - The queue has a test-only mode without abilities, persisted in the game state
+
+- **Category:** dead code, test seam leaking into production
+- **Locations:** `backend/internal/engine/encounter.go:22-39`, `backend/internal/engine/ability.go:44-56`, `backend/internal/engine/encounter.go:45`, `backend/internal/engine/encounter.go:121-126`, `backend/internal/engine/encounter.go:334-343`, `backend/internal/engine/check.go:59-63`, `backend/internal/engine/action.go:200`
+- **Evidence:** `applyQueue` takes an `abilities bool` that is threaded through `holdCheck` and `waitsForPlayer` and stored in `PendingCheck.Abilities` (part of the saved and served game). The only production entry is `BeginEffects` (`abilities = true`), called by `drawEncounterOf` and `resolveChoice`. `ApplyEffects` and `ApplyEffectsWithDice` (`abilities = false`) are called only by tests (`encounter_test.go`, `check_effect_test.go`, `choice_test.go`, `move_delay_test.go`, `spend_clues_test.go`, `encounter_draw_test.go`, `ability_test.go`). The body of `ApplyEffectsWithDice` (`encounter.go:28-38`) and of `BeginEffects` (`ability.go:45-55`) is the same ten lines apart from that flag. So the rules have a mode no player can reach, a state field that is always `true` in real games, and the tests of gains, losses, checks and clues exercise the mode the game never uses.
+- **Proposed change:** remove the flag: one unexported `applyEffects(loaded, dice, game, id, effects)` that always allows abilities, `PendingCheck` without `Abilities`, `pendingActions` checking only `canReroll`. Tests that need a check without a re-roll offer use an investigator without the ability (or one who has already used it this turn), which is what a player would see. This also removes `ApplyEffects` passing `nil` dice (`encounter.go:23`) and the "a check needs dice" error path (`encounter.go:156-158`). Pairs with ENG-02 (one public entry point).
+- **Benefit:** one rule path instead of two; the tests cover what the game runs; one fewer field in the save format.
+- **Risk:** several tests change entry point and some expectations (a failed Lore check of Mandy would now also offer the re-roll); the test churn is the cost.
+- **Effort:** M
+- **Priority:** P2
+
+### ENG-17 - "Each 5 or 6 is a success, pass with at least Required" is written three times
+
+- **Category:** duplication
+- **Locations:** `backend/internal/engine/check.go:35-42`, `backend/internal/engine/check.go:82-87`, `backend/internal/engine/ability.go:29-37`
+- **Evidence:** `RollCheck`, `SpendClue` and `RerollFailed` each count `face >= successFace` into `Successes` and set `Passed = Successes >= required`. `SpendClue` increments the record it was given; the other two recount from the faces.
+- **Proposed change:** one `judge(dice []int, required int) CheckResult` (or a method on the result) that counts successes and sets `Passed` from the faces; the three functions only decide which faces to roll and call it.
+- **Benefit:** the success rule of "Skill Checks" lives in one place; a future modifier to it (e.g. blessed/cursed dice, which change the success faces) is one edit.
+- **Risk:** none; the check, clue and re-roll tests cover the three callers.
+- **Effort:** S
+- **Priority:** P2
+
+### ENG-18 - `CheckResult` and `CheckRecord` are the same data converted back and forth
+
+- **Category:** data clump, duplication
+- **Locations:** `backend/internal/engine/check.go:16-20`, `backend/internal/engine/check.go:48-54`, `backend/internal/engine/encounter.go:151-153`, `backend/internal/engine/ability.go:82-85`, `backend/internal/engine/check.go:81-88`
+- **Evidence:** `CheckRecord` is `CheckResult` (`Dice`, `Successes`, `Passed`) plus `Investigator` and `Skill`. `recordOf` copies the three fields one way; `ResumeCheck` copies them back into a `CheckResult` to call `RerollFailed` and then copies the result's three fields into the record again (`record.Dice, record.Successes, record.Passed = result.Dice, ...`). `SpendClue` updates the record's fields by hand.
+- **Proposed change:** embed `CheckResult` in `CheckRecord` (`type CheckRecord struct { Investigator; Skill; CheckResult }`; with Go's JSON embedding the wire shape is unchanged), so `ResumeCheck` becomes `record.CheckResult = RerollFailed(dice, record.CheckResult, required)` and `SpendClue` reuses ENG-17's `judge`.
+- **Benefit:** the three field-by-field copies disappear; a new result field (e.g. which dice were re-rolled, for the UI) is added once.
+- **Risk:** check that the TypeScript generator (`make gen`) flattens embedded structs the same way JSON does; otherwise the generated `CheckRecord` type changes shape. Verify before choosing.
+- **Effort:** S
+- **Priority:** P3
+
+### ENG-19 - Spending the last clue resolves the check even when the re-roll is still offered
+
+- **Category:** correctness (rules), missing guard test, question for the owner
+- **Locations:** `backend/internal/engine/check.go:89-92`, `backend/internal/engine/ability.go:89-92`, `backend/internal/engine/action.go:197-202`, `backend/internal/engine/ability_test.go:351-373`
+- **Evidence:** when a failed check offers both clues and the ability (`TestAFailedCheckOffersCluesAndTheAbilityTogether`), using the ability first keeps the check waiting for clues (`ResumeCheck`: `if !record.Passed && cluesLeft(game) { return game, nil }`). The other order does not: `SpendClue` resolves as soon as `!record.Passed && Clues > 0` is false, so spending the last clue on a still-failed check applies the failure branch at once, although `canReroll` would still be true and Mandy's once-per-turn use is unspent. The player loses the re-roll only because of the order they clicked in. No test covers this order.
+- **Proposed change:** after a clue, keep the check waiting while `waitsForPlayer` is true (the same predicate `holdCheck` uses), so clues and re-roll can be used in any order, and add the guard test "spending the last clue on a failed check still offers the re-roll". Question for the owner: is the order intentional (the rulebook lets clues be spent after the roll; Mandy's text allows the re-roll "after a skill check")?
+- **Benefit:** the two pauses follow one rule; the player is not penalised for the order of their actions.
+- **Risk:** low; changes which actions follow a clue only when the ability is still available.
+- **Effort:** S
+- **Priority:** P2
+
+### ENG-20 - `resolveChoice` is a fourth copy of the seeded-dice plumbing, with its own error return
+
+- **Category:** duplication, consistency
+- **Locations:** `backend/internal/engine/encounter.go:287-305`, `backend/internal/engine/encounter_draw.go:142-153`
+- **Evidence:** `resolveChoice` builds `&seededDice{seed: game.Seed, rolled: game.Rolls}`, calls `BeginEffects`, copies `dice.rolled` back and runs the same `Phase == PhaseArkhamEncounters && Pending == nil && Choice == nil` guard as `spendClueOf` (ENG-03 lists the other three copies). Unlike them it keeps `original := game` and returns it on error, while `drawEncounterOf`, `resumeCheckOf` and `spendClueOf` return the partly changed `game`. `Apply` discards the game on error anyway (`action.go:120-136`), so the two conventions only differ for a caller that ignores the error.
+- **Proposed change:** fold `resolveChoice` into ENG-03's helper and pick one convention for errors (return the zero `Game{}` or the given game, never a partly changed one), stated once in the `Apply` doc comment.
+- **Benefit:** the choice path cannot drift from the other three; one error convention.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### ENG-21 - The ability name "Tough" is hardcoded in an event
+
+- **Category:** magic value, leaky boundary (D13)
+- **Locations:** `backend/internal/engine/encounter.go:89`, `content/investigators.yaml:43`, `backend/internal/content/content.go:50-54`
+- **Evidence:** `fmt.Sprintf("%s: Tough prevents %d Stamina loss", sheet.Name, prevented)`. The name is content (`name: Tough` in `investigators.yaml`, field `Ability.Name`), and the event is built from `sheet` which has it. D13 and the project review rules ask for no game content in Go. Renaming the ability in YAML (or a second investigator with the same rule and another name) would print the wrong name.
+- **Proposed change:** use `sheet.Ability.Name` in the event.
+- **Benefit:** content stays the single source of card text.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P2
+
+### ENG-22 - Two identical "name or id" helpers, and two ways to test an ability rule
+
+- **Category:** duplication, consistency
+- **Locations:** `backend/internal/engine/encounter_draw.go:155-161`, `backend/internal/engine/ability.go:110-115`, `backend/internal/engine/ability.go:100`, `backend/internal/engine/ability.go:105-108`, `backend/internal/engine/encounter.go:109`
+- **Evidence:** `nameOf` and `investigatorName` have the same body. `hasRule(sheet, rule)` exists, but `rerollerIndex` compares `sheet.Ability.Rule == content.AbilityRerollFailedDice` directly; `hasRule` has a single caller.
+- **Proposed change:** keep one name helper (next to the state helpers, see ENG-11) and use `hasRule` in `rerollerIndex` (or drop `hasRule`).
+- **Benefit:** less code, one way to read a sheet.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### ENG-23 - `statName`'s comment is stale and its words duplicate the content's stat ids
+
+- **Category:** stale comment
+- **Locations:** `backend/internal/engine/encounter_draw.go:177-190`, `backend/internal/content/encounters.go:14-19`
+- **Evidence:** the comment says it returns `"Sanity", "Stamina", "Clues", "$"`; the code returns `"Money"`, not `"$"`. The function also lives in the draw file although only the effect events (`appendChange`, `appendGain`) use it.
+- **Proposed change:** fix the comment and move the function next to `appendChange` in `encounter.go`. Question for the owner: should events say "$3" as the cards do ("gain $3") rather than "gain 3 Money"?
+- **Benefit:** the comment stops lying; the event vocabulary sits with the events.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### ENG-24 - Unknown stats and skills fail in different ways
+
+- **Category:** error handling, consistency
+- **Locations:** `backend/internal/engine/encounter.go:169-187`, `backend/internal/engine/encounter.go:243-265`, `backend/internal/content/encounters.go:229-231`
+- **Evidence:** `change` returns 0 for an unknown stat (`default: return 0`), so a gain or loss of an unknown stat silently does nothing and emits no event. `skillValue` checks the skill against `content.Skills` and fails, then switches over the six skills with `default: return skills.Luck`, a branch that the check above makes unreachable but that would silently mean Luck if the two lists ever diverged. The list of valid stats is written inline in the content validation (`[]Stat{StatStamina, StatSanity, StatMoney, StatClues}`) instead of as a `content.Stats` list like `content.Skills`.
+- **Proposed change:** `change` returns an error for an unknown stat (propagated by `applyQueue`); `skillValue` ends with `default: return 0, fmt.Errorf(...)` and drops the separate `slices.Contains` pre-check; add `content.Stats` mirroring `content.Skills` and use it in the validation (area 4).
+- **Benefit:** a state/content mismatch fails loudly in both cases; the two enumerations follow one pattern.
+- **Risk:** none; content validation already rejects unknown stats and skills for loaded content.
+- **Effort:** S
+- **Priority:** P3
+
+### ENG-25 - `applyPlacement` re-switches on the effect type, and "placement" covers a choice
+
+- **Category:** unclear name, parallel switch
+- **Locations:** `backend/internal/engine/encounter.go:69-72`, `backend/internal/engine/encounter.go:316-329`
+- **Evidence:** `applyQueue` groups `EffectChoice, EffectMove, EffectDelay` into one case that calls `applyPlacement`, which switches on the same three types again. A choice does not change where the investigator is, despite the doc comment ("changes where the investigator is, when they move, or what the encounter asks of them").
+- **Proposed change:** three cases in `applyQueue`: the choice case sets `game.Choice` inline (one line), the move case calls `moveTo`, the delay case sets `Delayed`; delete `applyPlacement`.
+- **Benefit:** one switch over effect types; each effect is visible where the queue dispatches it.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### ENG-26 - Pending-check errors: one sentinel for two meanings, and mapped differently per caller
+
+- **Category:** error handling, consistency
+- **Locations:** `backend/internal/engine/check.go:108-119`, `backend/internal/engine/check.go:132-133`, `backend/internal/engine/ability.go:68-74`, `backend/internal/engine/action.go:189-192`, `backend/internal/engine/check.go:76-78`
+- **Evidence:** `ErrNoPendingCheck` ("no check is waiting for clues") is returned by `SpendClue`/`StopSpending` when nothing waits, and by `pendingActions` when `Pending` is set but `LastCheck` is nil, which is a corrupt state, not "no check". `ResumeCheck` maps the same condition to `ErrActionNotAvailable` while `SpendClue` and `StopSpending` do not, so the API layer (`backend/internal/api/api.go:61`) would answer a stale "spend clue" differently from a stale "keep roll" if the functions were reached without `Apply`'s availability check. `SpendClue` checks `dice == nil`; `StopSpending` and `ResumeCheck` do not, although both can roll (a check in `Rest`, or the re-roll). The message mentions clues although the pending check also waits for abilities.
+- **Proposed change:** with ENG-02 and ENG-16 done (no exported step functions, no nil dice), `Apply`'s availability check is the only guard: keep `ErrNoPendingCheck` unexported or drop it, and report the corrupt `Pending` without `LastCheck` as its own error (or make it unrepresentable by putting the record inside `PendingCheck`).
+- **Benefit:** each error means one thing; the guards are in one place.
+- **Risk:** low.
+- **Effort:** S
+- **Priority:** P3
