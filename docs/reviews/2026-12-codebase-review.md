@@ -6,24 +6,26 @@ Each finding has an ID, a title, a category, its locations as `file:line` (all v
 
 ## Executive summary
 
-The codebase is in good shape for its size: the engine is small, pure and well cited against the rulebook, the content is validated at load time, the contract is generated, and every layer has fast tests plus an e2e suite run by one `Makefile` in CI. The review found **81 findings in areas 1-8** (0 P1, 22 P2, 59 P3) and **8 cross-cutting patterns** (`XC-01`..`XC-08`). Nothing is a P1: no finding blocks play or loses data today. Two findings are latent correctness bugs in the rules or the randomness (ENG-19, ENG-01), one is a wrong generated contract (CNT-01); the rest are duplication, inconsistency and test design that will make milestone C slower and riskier if left alone.
+The codebase is in good shape for its size: the engine is small, pure and well cited against the rulebook, the content is validated at load time, the contract is generated, and every layer has fast tests plus an e2e suite run by one `Makefile` in CI. The review found **81 findings in areas 1-8** (0 P1, 22 P2, 59 P3) and **8 cross-cutting patterns** (`XC-01`..`XC-08`). Nothing is a P1: no finding blocks play or loses data today. One finding is a latent bug in the randomness (ENG-01), one is rules behaviour that depends on the order of the player's clicks and needs the owner's decision under D22 (ENG-19), one is a wrong generated contract (CNT-01); the rest are duplication, inconsistency and test design that will make milestone C slower and riskier if left alone.
 
-The recurring themes are: tests in every layer lean on what the demo seed happens to roll (XC-01); the game's vocabulary is spelled by hand in many places on both sides of the wire (XC-02); the generated contract exposes internal structs instead of a designed API shape (XC-03); errors are classified ad hoc per layer (XC-04); rule plumbing is copied instead of factored (XC-05); and concurrency safety is assumed rather than checked (XC-06). Six findings are `decision-review` questions for the owner (ENG-01, ENG-02, CNT-01, E2E-02, FE-05, OPS-05, plus XC-01 and XC-03), each with a concrete question in its text.
+The recurring themes are: tests in every layer lean on what the demo seed happens to roll (XC-01); the game's vocabulary is spelled by hand in many places on both sides of the wire (XC-02); the generated contract exposes internal structs instead of a designed API shape (XC-03); errors are classified ad hoc per layer (XC-04); rule plumbing is copied instead of factored (XC-05); and concurrency safety is assumed rather than checked (XC-06). Nine findings are `decision-review` questions for the owner (ENG-01, ENG-02, ENG-19, CNT-01, E2E-02, FE-05, OPS-05, plus XC-01 and XC-03), each with a concrete question in its text.
 
 ### Top 10
 
 Ranked by benefit against effort and risk, cheapest correctness fixes first.
 
-1. **ENG-19** - Spending the last clue resolves the check even when the re-roll is still offered (rules correctness, S).
-2. **ENG-01** - Reshuffle and dice streams collide after 1000 encounters; fix before D14 saves make it a format change (S).
-3. **XC-06** (API-01, OPS-01) - Run the backend tests with `-race` and pin the store's sharing contract (S).
-4. **CNT-01** - The generated TypeScript content types use YAML names the API never sends (S); the full fix is XC-03.
-5. **XC-01** (ENGT-01, ENGT-02, API-07, E2E-02, E2E-03) - Give each layer a scenario seam so tests stop depending on the demo seed (M).
-6. **ENG-04** - Phase transitions are made in two ways; `endPhase` skips the begin hooks of Movement and Arkham Encounters (latent, M).
-7. **XC-05** (ENG-03, ENG-17, ENG-20, ENG-07, CNT-03) - One helper per rule idea instead of copies with diverging guards (M).
-8. **ENG-16** - The effect queue's test-only "no abilities" mode is persisted in the game state (M).
-9. **XC-04** (ENG-05, ENG-26, API-02, API-03, FE-02) - One error taxonomy, mapped once, with a tested front-end error path (M).
-10. **XC-02** (ENG-12, ENG-13, ENG-21, FE-01, FE-04) - One source for action types, stats, skills and other closed vocabularies (M).
+1. **ENG-01** - Reshuffle and dice streams collide after 1000 encounters; fix before D14 saves make it a format change (S).
+2. **XC-06** (API-01, OPS-01) - Run the backend tests with `-race` and pin the store's sharing contract (S).
+3. **CNT-01** - The generated TypeScript content types use YAML names the API never sends (S); the full fix is XC-03.
+4. **XC-01** (ENGT-01, ENGT-02, API-07, E2E-02, E2E-03) - Give each layer a scenario seam so tests stop depending on the demo seed (M).
+5. **ENG-04** - Phase transitions are made in two ways; `endPhase` skips the begin hooks of Movement and Arkham Encounters (latent, M).
+6. **XC-05** (ENG-03, ENG-17, ENG-20, ENG-07, CNT-03) - One helper per rule idea instead of copies with diverging guards (M).
+7. **ENG-16** - The effect queue's test-only "no abilities" mode is persisted in the game state (M).
+8. **XC-04** (ENG-05, ENG-26, API-02, API-03, FE-02) - One error taxonomy, mapped once, with a tested front-end error path (M).
+9. **XC-02** (ENG-12, ENG-13, ENG-21, FE-01, FE-04) - One source for action types, stats, skills and other closed vocabularies (M).
+10. **ENG-02** - Two dice seams (the `Dice` interface and a patched package variable): keep one, so `Apply` is the only entry point to the rules (M).
+
+ENG-19 is not in the list because it is a question for the owner, not a fix: the click order decides the outcome of a failed check, and D22 does not say which order is right.
 
 ## Area 1 - backend/internal/engine: game state, phases, turn flow
 
@@ -35,7 +37,7 @@ Overall the turn flow is small, readable and well commented with rulebook citati
 
 - **Category:** correctness, decision-review
 - **Locations:** `backend/internal/engine/encounter_draw.go:36`, `backend/internal/engine/encounter_draw.go:89`, `backend/internal/engine/encounter_draw.go:193`, `backend/internal/engine/encounter_draw.go:212`
-- **Evidence:** reshuffles use stream `len(game.Encounters) + reshuffleStream` (1000) and dice use `rolled + rollStream` (2000). Once 1000 encounters have been drawn, the next reshuffle uses stream 2000, the same `PCG(seed, 2000)` as the first die of the game. D14 promises that "dice, decks and reshuffles never share a stream"; the ranges are only disjoint while a counter stays below the next range's base, and nothing checks it.
+- **Evidence:** the card is shuffled back into its deck on every draw (`encounter_draw.go:89`) with stream `len(game.Encounters) + reshuffleStream` (1000) and dice use `rolled + rollStream` (2000). Once 1000 encounters have been drawn, the next reshuffle uses stream 2000, the same `PCG(seed, 2000)` as the first die of the game. D14 promises that "dice, decks and reshuffles never share a stream"; the ranges are only disjoint while a counter stays below the next range's base, and nothing checks it.
 - **Proposed change:** give each kind of stream its own non-overlapping space, e.g. put the kind in the high bits of the stream number (`kind<<56 | counter`), with named constants for the three kinds next to each other, and a unit test that the three stream functions never return the same number for counters in a large range. Update the D14 text with the new scheme.
 - **Benefit:** the D14 invariant holds for any game length, not only short ones; the scheme becomes self-evident instead of relying on magic offsets.
 - **Risk:** it changes every die and shuffle, so scenario tests need their expected values re-derived. Saved games are not written to disk yet (`backend/internal/games/memory.go:26` is an in-memory store), so this is the cheapest moment to change the save format; it gets more expensive once D14 saves exist.
@@ -46,7 +48,7 @@ Overall the turn flow is small, readable and well commented with rulebook citati
 
 - **Category:** refactor, decision-review
 - **Locations:** `backend/internal/engine/dice.go:7`, `backend/internal/engine/encounter_draw.go:211`, `backend/internal/engine/export_test.go:14-16`, `backend/internal/engine/ability.go:44`, `backend/internal/engine/ability.go:67`, `backend/internal/engine/check.go:71`, `backend/internal/engine/check.go:99`
-- **Evidence:** D17 asks for "an injectable seam". The engine has two: the exported `Dice` interface taken by `BeginEffects`, `ResumeCheck`, `SpendClue` and `StopSpending`, and the package-level `var faceOf` that `export_test.go` overwrites to drive `Apply`. The four exported functions have no caller outside the engine package (only `action_test.go` and `ability_test.go` use them), so the public API of the engine has two entry points to the same rules, one of which bypasses the availability check of `Apply`. The global `faceOf` also forbids `t.Parallel()` in every test that replaces it.
+- **Evidence:** D17 asks for "an injectable seam". The engine has two: the exported `Dice` interface taken by `BeginEffects`, `ResumeCheck`, `SpendClue` and `StopSpending`, and the package-level `var faceOf` that `export_test.go` overwrites to drive `Apply`. The engine itself calls them (`BeginEffects` at `encounter.go:296` and `encounter_draw.go:98`, `ResumeCheck` at `encounter_draw.go:113`, `SpendClue` and `StopSpending` passed as functions at `action.go:154` and `action.go:156`), and `action_test.go`, `ability_test.go` and `spend_clues_test.go` use them too; no caller lives outside the engine package, so the public API of the engine has two entry points to the same rules, one of which bypasses the availability check of `Apply`. The global `faceOf` also forbids `t.Parallel()` in every test that replaces it.
 - **Proposed change:** keep one seam. Either let `Apply` take its dice from a value (e.g. an unexported `applyWith(loaded, game, action, dice)` that `Apply` calls with the seeded dice and tests call with fixed dice), and make the four dice-taking functions unexported; or keep `faceOf` and unexport the four functions. Question for the owner: which seam should D17 name?
 - **Benefit:** one public entry point (`Apply`) guarded by `AvailableActions`; no mutable package state; tests can run in parallel.
 - **Risk:** the tests that call the exported functions directly must go through the chosen seam; their setup changes but not their assertions.
@@ -89,9 +91,9 @@ Overall the turn flow is small, readable and well commented with rulebook citati
 ### ENG-06 - Player-order traversal written three times
 
 - **Category:** duplication
-- **Locations:** `backend/internal/engine/movement.go:93-110`, `backend/internal/engine/movement.go:132-146`, `backend/internal/engine/encounter_draw.go:46-56`, `backend/internal/engine/upkeep.go:84-90`
-- **Evidence:** `skipStreets` and `nextToEncounter` both do `id := game.FirstPlayer; for range game.Investigators { stateOf(game, id) ...; id = nextInvestigator(game, id) }`, and `passMovementTo` walks the same order with its own loop. Each step of each loop calls `indexOf` twice (through `stateOf` and `nextInvestigator`) to find a position it already had.
-- **Proposed change:** a `playerOrder(game) []InvestigatorState` (or `[]int` of indexes) starting at the first player, used by the three loops.
+- **Locations:** `backend/internal/engine/movement.go:93-110`, `backend/internal/engine/movement.go:132-146`, `backend/internal/engine/encounter_draw.go:46-56`, `backend/internal/engine/upkeep.go:84-90` (the `nextInvestigator` helper)
+- **Evidence:** `skipStreets` and `nextToEncounter` both do `id := game.FirstPlayer; for range game.Investigators { stateOf(game, id) ...; id = nextInvestigator(game, id) }`, and `passMovementTo` walks the same order with its own loop; `nextInvestigator` (`upkeep.go:84-90`) is the helper they share, not a fourth loop. Each step of each loop calls `indexOf` twice (through `stateOf` and `nextInvestigator`) to find a position it already had.
+- **Proposed change:** a `playerOrder(game) []InvestigatorState` (or `[]int` of indexes) starting at the first player, used by the three loops (and replacing `nextInvestigator`).
 - **Benefit:** the rule "in player order starting with the first player" (cited in three comments) is implemented once; the loops lose their error paths for ids that cannot be missing.
 - **Risk:** low.
 - **Effort:** S
@@ -101,7 +103,7 @@ Overall the turn flow is small, readable and well commented with rulebook citati
 
 - **Category:** needless mutability risk, duplication
 - **Locations:** `backend/internal/engine/action.go:120-136`, `backend/internal/engine/movement.go:57`, `backend/internal/engine/movement.go:76`, `backend/internal/engine/movement.go:92`, `backend/internal/engine/movement.go:106`, `backend/internal/engine/movement.go:131`, `backend/internal/engine/upkeep.go:43`, `backend/internal/engine/upkeep.go:74`, `backend/internal/engine/encounter_draw.go:82`, `backend/internal/engine/encounter_draw.go:90-96`
-- **Evidence:** the production engine files call `slices.Clone`/`maps.Clone` 24 times (ability 5, check 5, movement 5, encounter_draw 4, encounter 3, upkeep 2) to keep `Apply`'s promise that "the given game is not changed". `passMovementTo` clones `Investigators` inside its loop on every skipped investigator (`movement.go:106`), and the `Events` clones are redundant on the `Apply` path because `Apply` already sets `game.Events = nil` (`action.go:131`). A forgotten clone silently mutates the caller's game; `apply_no_mutation_test.go` guards only the paths it exercises.
+- **Evidence:** the production engine files call `slices.Clone`/`maps.Clone` 24 times (ability 5, check 5, movement 5, encounter_draw 4, encounter 3, upkeep 2) to keep `Apply`'s promise that "the given game is not changed". `passMovementTo` clones `Investigators` inside its loop on every skipped investigator (`movement.go:106`), and the `Events` clones are redundant on the `Apply` path because `Apply` already sets `game.Events = nil` (`action.go:130`). A forgotten clone silently mutates the caller's game; `apply_no_mutation_test.go` guards only the paths it exercises.
 - **Proposed change:** a `func (g Game) clone() Game` in `state.go` that deep-copies the slices, maps and pointer fields (`Investigators`, `Events`, `Decks`, `Encounters`, `LastCheck`, `Pending`, `Choice`), called once at the top of `Apply`; the step functions then mutate their copy freely. This pairs with ENG-02 (no exported function bypasses `Apply`).
 - **Benefit:** the immutability guarantee is one function instead of a convention every new step must remember; the step code loses its noise.
 - **Risk:** a shallow copy of `Pending`/`Choice` would reintroduce aliasing; the clone needs its own test (mutating the clone leaves the original equal).
@@ -235,12 +237,12 @@ The effect queue (`applyQueue`) is a good core: one loop, a queue that branches 
 - **Effort:** S
 - **Priority:** P3
 
-### ENG-19 - Spending the last clue resolves the check even when the re-roll is still offered
+### ENG-19 - The order of clue and ability decides whether a failed check can still be re-rolled
 
-- **Category:** correctness (rules), missing guard test, question for the owner
+- **Category:** decision-review (rules behaviour that depends on click order), missing guard test
 - **Locations:** `backend/internal/engine/check.go:89-92`, `backend/internal/engine/ability.go:89-92`, `backend/internal/engine/action.go:197-202`, `backend/internal/engine/ability_test.go:351-373`
-- **Evidence:** when a failed check offers both clues and the ability (`TestAFailedCheckOffersCluesAndTheAbilityTogether`), using the ability first keeps the check waiting for clues (`ResumeCheck`: `if !record.Passed && cluesLeft(game) { return game, nil }`). The other order does not: `SpendClue` resolves as soon as `!record.Passed && Clues > 0` is false, so spending the last clue on a still-failed check applies the failure branch at once, although `canReroll` would still be true and Mandy's once-per-turn use is unspent. The player loses the re-roll only because of the order they clicked in. No test covers this order.
-- **Proposed change:** after a clue, keep the check waiting while `waitsForPlayer` is true (the same predicate `holdCheck` uses), so clues and re-roll can be used in any order, and add the guard test "spending the last clue on a failed check still offers the re-roll". Question for the owner: is the order intentional (the rulebook lets clues be spent after the roll; Mandy's text allows the re-roll "after a skill check")?
+- **Evidence:** when a failed check offers both clues and the ability (`TestAFailedCheckOffersCluesAndTheAbilityTogether`), using the ability first keeps the check waiting for clues (`ResumeCheck`: `if !record.Passed && cluesLeft(game) { return game, nil }`). The other order does not: `SpendClue` resolves as soon as `!record.Passed && Clues > 0` is false, so spending the last clue on a still-failed check applies the failure branch at once, although `canReroll` would still be true and Mandy's once-per-turn use is unspent. This is reachable in normal play (a failed check, one clue, Mandy): the player loses the re-roll only because of the order they clicked in. No test covers this order. D22 does not settle it: the clue pause resolves the check "when it passes or no clues are left", but the ability pause is offered "even with no clues left", so the two sentences disagree for this order.
+- **Proposed change:** after a clue, keep the check waiting while `waitsForPlayer` is true (the same predicate `holdCheck` uses), so clues and re-roll can be used in any order, and add the guard test "spending the last clue on a failed check still offers the re-roll". Question for the owner under D22: is the order intentional (the rulebook lets clues be spent after the roll; Mandy's text allows the re-roll "after a skill check")?
 - **Benefit:** the two pauses follow one rule; the player is not penalised for the order of their actions.
 - **Risk:** low; changes which actions follow a clue only when the ability is still available.
 - **Effort:** S
@@ -373,7 +375,7 @@ The suite is in good shape: tests are named as behaviors in the glossary's words
 - **Effort:** S
 - **Priority:** P3
 
-### ENGT-05 - Two identical lookup helpers and seven ways to change an investigator
+### ENGT-05 - Two identical lookup helpers and eight ways to change an investigator
 
 - **Category:** duplication, test setup
 - **Locations:** `backend/internal/engine/upkeep_test.go:16-25`, `backend/internal/engine/encounter_test.go:13-22`, `backend/internal/engine/encounter_test.go:262-273`, `backend/internal/engine/check_effect_test.go:64-78`, `backend/internal/engine/move_delay_test.go:13-20`, `backend/internal/engine/choice_test.go:26-39`, `backend/internal/engine/encounter_test.go:73-77`, `backend/internal/engine/upkeep_test.go:122`, `backend/internal/engine/apply_no_mutation_test.go:36-38`
@@ -477,8 +479,8 @@ The suite is in good shape: tests are named as behaviors in the glossary's words
 - **Category:** missing guard cases, consistency
 - **Locations:** `backend/internal/engine/upkeep_test.go:138-146`, `backend/internal/engine/choice_test.go:154-171`, `backend/internal/engine/street_skip_test.go:64-75`, `backend/internal/engine/setup_content_test.go:52-62`, `backend/internal/engine/ability_test.go:351-374`
 - **Evidence:** most rejection tests assert `errors.Is(err, engine.ErrActionNotAvailable)` and that the game is unchanged, but `TestShiftingPastTheEndIsRejected` accepts any error and does not check the game; `TestADecisionThatFailsKeepsTheChoicePending` says "the game is returned as it was" yet checks only `Choice`; `TestEndingMovementWithAnUnknownFirstPlayerFails` does not check the returned game; `TestNewGameFailsOnAnAncientOneThatDoesNotExist` accepts any error. The ENG-19 case (spending the last clue on a failed check while the re-roll is still offered) has no test: `TestAFailedCheckOffersCluesAndTheAbilityTogether` covers only the ability-first order.
-- **Proposed change:** use one guard shape everywhere: the specific sentinel (add one for an unknown Ancient One if the API maps it) plus `assertUnchanged` from ENGT-07. Add the clue-first test of ENG-19 with its fix.
-- **Benefit:** a guard fails for the right reason, as D17's red rule assumes; the ENG-19 path gets its regression test.
+- **Proposed change:** use one guard shape everywhere: the specific sentinel (add one for an unknown Ancient One if the API maps it) plus `assertUnchanged` from ENGT-07. Add the clue-first test of ENG-19 once the owner has decided the behaviour.
+- **Benefit:** a guard fails for the right reason, as D17's red rule assumes; the ENG-19 path gets its test once its behaviour is decided.
 - **Risk:** none.
 - **Effort:** S
 - **Priority:** P3
