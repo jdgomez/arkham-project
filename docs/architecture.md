@@ -126,6 +126,11 @@ _2026-12-14_
 
 An investigator's ability (name and text) is display-only content in YAML. Where the mechanics (and possibly the text) live is decided when abilities are implemented (milestone B, S7).
 
+### D20 - Checks in encounter branches pause like in the board game
+_2026-12-17_ - decided by the owner
+
+A skill check nested in any encounter branch, including a choice branch, pauses like a top-level check, offering clue spending and abilities. The project replicates the board game and never adapts it.
+
 ## Front end
 
 ### D15 - Svelte 5 SPA without SvelteKit
