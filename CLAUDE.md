@@ -1,6 +1,6 @@
 # arkham-project
 
-Product scope, phases and glossary: [`SESSION0.md`](SESSION0.md). Project-wide technical decisions: [`docs/architecture.md`](docs/architecture.md) (D1-D21). Milestone plans: `docs/plans/<milestone>.md`.
+Product scope, phases and glossary: [`SESSION0.md`](SESSION0.md). Project-wide technical decisions: [`docs/architecture.md`](docs/architecture.md) (D1-D23). Milestone plans: `docs/plans/<milestone>.md`.
 
 ## Way of working
 

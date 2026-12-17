@@ -1,6 +1,6 @@
 ---
 name: project-review
-description: arkham-project review rules - what tdd-reviewer checks on every pull request of this project, beyond what its linters catch. Built from the decision record (docs/architecture.md, D1-D21).
+description: arkham-project review rules - what tdd-reviewer checks on every pull request of this project, beyond what its linters catch. Built from the decision record (docs/architecture.md, D1-D23).
 ---
 
 # arkham-project review rules
@@ -27,6 +27,9 @@ Check the change against each rule. Report only what you can point at (file and 
 ## Game rules
 
 - **Collapsing ends the encounter (D21).** Code that applies encounter effects stops applying the rest of the entry (later effects, outer lists, waiting branches and choices) as soon as an investigator is knocked unconscious or driven insane; a path that lets effects continue after a collapse is a finding.
+- **Abilities have a rule and a test (D19).** An ability applied by the engine has a `rule` in the YAML, a test that proves it, and a comment citing the investigator sheet where it is applied; the engine never reads the ability text. An ability that works without a `rule`, or a `rule` with no test, is a finding.
+- **Pauses follow D22.** Waiting for the player (clue, ability, choice) is stored in `Game.Pending` or `Game.Choice` as plain JSON, `AvailableActions` offers only the answers while it waits, and nested checks pause too (D20). A new pause or a path that lets other actions through is a finding.
+- **Encounter content follows D23.** `Delayed` is kept in `InvestigatorState`; the loader rejects a choice that is not the last effect of its list (branches included) and a move to a non-existent area, with a test for each new content rule.
 
 ## Tests
 

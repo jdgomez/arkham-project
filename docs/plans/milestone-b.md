@@ -172,6 +172,17 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
   - [x] Given `stateOf` fails, then the error is returned, not ignored (seam: engine)
   - [x] Given `drawEncounterOf`, then it is split into smaller functions; all tests stay green (seam: engine, refactor)
 
+### S11: Milestone B follow-ups
+
+- **Story:** the leftovers of the S6-S10 reviews are closed, so the player always sees why a stat did not change and the check path stays covered end to end -> the event log explains every effect, also when nothing changes.
+- **Class:** hardening (visible change: new events for effects that change nothing; everything else preserved)
+- **Blocked by:** S10
+- **Acceptance criteria:**
+  - [ ] Given a test that drives the game through `Apply`, then it can fix the dice of a skill check, and `TestADrawnEncounterReportsItsTextAndItsChangesAsEvents` covers a check again for Michael (seam: engine, test seam)
+  - [ ] Given Michael loses Stamina and Tough absorbs all of it, then the event "<name>: Tough prevents <n> Stamina loss" is reported (seam: engine, table)
+  - [ ] Given a gain on a stat already at its maximum, then the event "<name>: <stat> already at maximum" is reported; this supersedes S10's "no gain event is reported" (seam: engine, table)
+  - [ ] Given the test helper `withTopCard`, then it clones the decks map with `maps.Clone` instead of sharing it with the given content (seam: engine tests, refactor)
+
 ## Out of this milestone
 
 - Investigator cards and starting possessions that are cards.
