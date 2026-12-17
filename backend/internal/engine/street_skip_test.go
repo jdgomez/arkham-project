@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -55,5 +56,20 @@ func TestNobodyIsSkippedBeforeArkhamEncountersBegin(t *testing.T) {
 
 	if got := viewOf(t, game).Events; len(got) != 0 {
 		t.Errorf("events during Movement = %q, want none", got)
+	}
+}
+
+// A player order that names an investigator who is not in the game is a broken
+// game: ending Movement reports it instead of skipping the missing one.
+func TestEndingMovementWithAnUnknownFirstPlayerFails(t *testing.T) {
+	game := demoGame(t)
+	game.Phase = engine.PhaseMovement
+	game.FirstPlayer = "ghost"
+	game.Active = "ghost"
+
+	got, err := engine.Apply(loadContent(t), game, endMovement)
+
+	if !errors.Is(err, engine.ErrUnknownInvestigator) {
+		t.Fatalf("error = %v, want ErrUnknownInvestigator (phase %q)", err, got.Phase)
 	}
 }

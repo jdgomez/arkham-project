@@ -40,17 +40,21 @@ func shuffle(ids []string, source *rand.Rand) {
 }
 
 // nextToEncounter is the first investigator in player order who stands in a
-// location and has not drawn an encounter this turn.
-func nextToEncounter(loaded content.Content, game Game) (InvestigatorState, bool) {
+// location and has not drawn an encounter this turn. It fails if the player
+// order names an investigator who is not in the game.
+func nextToEncounter(loaded content.Content, game Game) (InvestigatorState, bool, error) {
 	id := game.FirstPlayer
 	for range game.Investigators {
-		state, _ := stateOf(game, id)
+		state, err := stateOf(game, id)
+		if err != nil {
+			return InvestigatorState{}, false, fmt.Errorf("finding the next encounter: %w", err)
+		}
 		if loaded.DistrictOf(state.Location) != "" && !hasEncountered(game, id) {
-			return state, true
+			return state, true, nil
 		}
 		id = nextInvestigator(game, id)
 	}
-	return InvestigatorState{}, false
+	return InvestigatorState{}, false, nil
 }
 
 func hasEncountered(game Game, id string) bool {
@@ -67,7 +71,10 @@ func hasEncountered(game Game, id string) bool {
 // location's district and resolve the entry for that location; then shuffle
 // the card back into the deck.
 func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
-	state, ok := nextToEncounter(loaded, game)
+	state, ok, err := nextToEncounter(loaded, game)
+	if err != nil {
+		return game, err
+	}
 	if !ok {
 		return game, ErrActionNotAvailable
 	}
@@ -85,13 +92,10 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 	game.Encounters = append(slices.Clone(game.Encounters), EncounterRecord{
 		Turn: game.Turn, Investigator: state.ID, Location: state.Location, Card: cardID,
 	})
-	name := state.ID
-	if sheet, ok := loaded.Investigator(state.ID); ok {
-		name = sheet.Name
-	}
+	name := nameOf(loaded, state.ID)
 	game.Events = append(slices.Clone(game.Events), name+" draws: "+entry.Text)
 	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
-	game, err := BeginEffects(loaded, dice, game, state.ID, entry.Effects)
+	game, err = BeginEffects(loaded, dice, game, state.ID, entry.Effects)
 	if err != nil {
 		return game, err
 	}
@@ -99,7 +103,7 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 	if game.Choice != nil {
 		return game, nil
 	}
-	return advanceWhenNobodyEncounters(loaded, game), nil
+	return advanceWhenNobodyEncounters(loaded, game)
 }
 
 // resumeCheckOf settles the check that waits with the game's seeded dice and
@@ -114,7 +118,7 @@ func resumeCheckOf(loaded content.Content, game Game, useAbility bool) (Game, er
 	if game.Pending != nil {
 		return game, nil
 	}
-	return advanceWhenNobodyEncounters(loaded, game), nil
+	return advanceWhenNobodyEncounters(loaded, game)
 }
 
 // entryFor is what the card says for the location of its district.
@@ -145,7 +149,15 @@ func spendClueOf(loaded content.Content, game Game, step func(content.Content, D
 	if game.Pending != nil || game.Choice != nil || game.Phase != PhaseArkhamEncounters {
 		return game, nil
 	}
-	return advanceWhenNobodyEncounters(loaded, game), nil
+	return advanceWhenNobodyEncounters(loaded, game)
+}
+
+// nameOf is the investigator's name, or their id when the content lacks them.
+func nameOf(loaded content.Content, id string) string {
+	if sheet, ok := loaded.Investigator(id); ok {
+		return sheet.Name
+	}
+	return id
 }
 
 // advanceWhenNobodyEncounters moves on to Other World Encounters once nobody is
@@ -153,12 +165,13 @@ func spendClueOf(loaded content.Content, game Game, step func(content.Content, D
 //
 // Rulebook: "Turn Sequence" - each phase is resolved investigator by
 // investigator; the next phase begins after the last one.
-func advanceWhenNobodyEncounters(loaded content.Content, game Game) Game {
-	if _, ok := nextToEncounter(loaded, game); ok || game.Pending != nil || game.Choice != nil {
-		return game
+func advanceWhenNobodyEncounters(loaded content.Content, game Game) (Game, error) {
+	_, ok, err := nextToEncounter(loaded, game)
+	if err != nil || ok || game.Pending != nil || game.Choice != nil {
+		return game, err
 	}
 	game.Phase = PhaseOtherWorldEncounters
-	return game
+	return game, nil
 }
 
 // statName is how an event names a value: "Sanity", "Stamina", "Clues", "$".

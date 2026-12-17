@@ -111,11 +111,73 @@ func TestAvailableActions(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := engine.AvailableActions(loadContent(t), test.game)
+			got := actionsOf(t, test.game)
 
 			if !slices.Equal(got, test.want) {
 				t.Errorf("available actions = %+v, want %+v", got, test.want)
 			}
 		})
+	}
+}
+
+// A game whose Active, First player or Choice names an investigator who is not
+// in the game is corrupt: listing the Actions reports it, in AvailableActions
+// and through ViewOf and Apply, instead of offering a normal-looking End phase.
+func TestAGameThatNamesAnUnknownInvestigatorFailsInsteadOfOfferingActions(t *testing.T) {
+	tests := []struct {
+		name    string
+		corrupt func(*engine.Game)
+	}{
+		{"Upkeep with an unknown active investigator", func(g *engine.Game) {
+			g.Phase, g.Active = engine.PhaseUpkeep, "ghost"
+		}},
+		{"Movement with an unknown active investigator", func(g *engine.Game) {
+			g.Phase, g.Active = engine.PhaseMovement, "ghost"
+		}},
+		{"Arkham Encounters with an unknown first player", func(g *engine.Game) {
+			g.Phase, g.Active, g.FirstPlayer = engine.PhaseArkhamEncounters, "", "ghost"
+		}},
+		{"a pending check of an unknown investigator", func(g *engine.Game) {
+			g.Pending = &engine.PendingCheck{}
+			g.LastCheck = &engine.CheckRecord{Investigator: "ghost"}
+		}},
+		{"a choice offered to an unknown investigator", func(g *engine.Game) {
+			g.Choice = &engine.Choice{Investigator: "ghost", Cost: 1}
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := demoGame(t)
+			test.corrupt(&game)
+
+			actions, err := engine.AvailableActions(loadContent(t), game)
+			if !errors.Is(err, engine.ErrUnknownInvestigator) {
+				t.Errorf("AvailableActions = %v, %v; want ErrUnknownInvestigator", actions, err)
+			}
+			if _, err := engine.ViewOf(loadContent(t), game); !errors.Is(err, engine.ErrUnknownInvestigator) {
+				t.Errorf("ViewOf error = %v, want ErrUnknownInvestigator", err)
+			}
+			if _, err := engine.Apply(loadContent(t), game, endPhase); !errors.Is(err, engine.ErrUnknownInvestigator) {
+				t.Errorf("Apply error = %v, want ErrUnknownInvestigator", err)
+			}
+		})
+	}
+}
+
+// Settling a check that waits for an investigator who is not in the game
+// reports that, not that the Action is unavailable; with no check waiting the
+// Action is unavailable.
+func TestResumingACheckReportsWhyItCannot(t *testing.T) {
+	corrupt := demoGame(t)
+	corrupt.Pending = &engine.PendingCheck{}
+	corrupt.LastCheck = &engine.CheckRecord{Investigator: "ghost"}
+
+	_, err := engine.ResumeCheck(loadContent(t), &fixedDice{}, corrupt, false)
+	if !errors.Is(err, engine.ErrUnknownInvestigator) {
+		t.Errorf("error with an unknown investigator = %v, want ErrUnknownInvestigator", err)
+	}
+	_, err = engine.ResumeCheck(loadContent(t), &fixedDice{}, demoGame(t), false)
+	if !errors.Is(err, engine.ErrActionNotAvailable) {
+		t.Errorf("error with no check waiting = %v, want ErrActionNotAvailable", err)
 	}
 }

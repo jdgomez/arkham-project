@@ -210,7 +210,7 @@ func TestReachingZeroStaminaOrSanityKnocksOutOrDrivesInsane(t *testing.T) {
 			func(s *engine.InvestigatorState) { s.Clues = 5; s.Stamina = 2 },
 			[]content.Effect{{Type: content.EffectLose, Stat: content.StatStamina, Amount: 3}},
 			func(s *engine.InvestigatorState) { s.Clues = 3; s.Stamina = 1 },
-			[]string{"Mandy Thompson: lose 3 Stamina", "Mandy Thompson: knocked unconscious"}},
+			[]string{"Mandy Thompson: lose 2 Stamina", "Mandy Thompson: knocked unconscious"}},
 		{"3 clues and Sanity 1, losing 1 Sanity",
 			func(s *engine.InvestigatorState) { s.Clues = 3; s.Sanity = 1 },
 			[]content.Effect{{Type: content.EffectLose, Stat: content.StatSanity, Amount: 1}},
@@ -251,7 +251,7 @@ func TestLosingToAboveZeroDoesNotKnockOut(t *testing.T) {
 	}
 	state := stateOfInvestigator(t, got, "mandy-thompson")
 	if state.Stamina != 1 || state.Clues != 4 || !slices.Equal(got.Events, []string{"Mandy Thompson: lose 4 Stamina"}) {
-		t.Errorf("state = %+v, events = %q; want Stamina 1, 4 clues, only the loss line", state, got.Events)
+		t.Errorf("state = %+v, events = %q; want Stamina 1, 4 clues, only the loss event", state, got.Events)
 	}
 }
 
@@ -267,6 +267,57 @@ func withInvestigator(t *testing.T, game engine.Game, id string, change func(*en
 	}
 	t.Fatalf("investigator %q not in the game", id)
 	return game
+}
+
+// An effect reports what it really changed: a gain that changes nothing because
+// the value is at its maximum reports no event, and a gain or loss that is cut
+// short by a limit reports the amount actually changed.
+func TestEffectEventsReportTheRealChange(t *testing.T) {
+	// Michael: Stamina 7/7, Sanity 3/3. Mandy: $6.
+	tests := []struct {
+		name         string
+		investigator string
+		before       func(*engine.InvestigatorState)
+		effects      []content.Effect
+		wantEvents   []string
+	}{
+		{"gain at the maximum changes nothing", "michael-mcglen", nil,
+			[]content.Effect{{Type: content.EffectGain, Stat: content.StatStamina, Amount: 2}},
+			nil},
+		{"gain cut short by the maximum reports the real gain", "michael-mcglen",
+			func(s *engine.InvestigatorState) { s.Stamina = 6 },
+			[]content.Effect{{Type: content.EffectGain, Stat: content.StatStamina, Amount: 3}},
+			[]string{"Michael McGlen: gain 1 Stamina"}},
+		{"gain below the maximum reports the full gain", "michael-mcglen",
+			func(s *engine.InvestigatorState) { s.Sanity = 1 },
+			[]content.Effect{{Type: content.EffectGain, Stat: content.StatSanity, Amount: 2}},
+			[]string{"Michael McGlen: gain 2 Sanity"}},
+		{"loss of more money than they have reports the real loss", "mandy-thompson", nil,
+			[]content.Effect{{Type: content.EffectLose, Stat: content.StatMoney, Amount: 9}},
+			[]string{"Mandy Thompson: lose 6 Money"}},
+		{"loss of nothing to lose reports no event", "mandy-thompson",
+			func(s *engine.InvestigatorState) { s.Money = 0 },
+			[]content.Effect{{Type: content.EffectLose, Stat: content.StatMoney, Amount: 2}},
+			nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := withInvestigator(t, demoGame(t), test.investigator, func(s *engine.InvestigatorState) {
+				if test.before != nil {
+					test.before(s)
+				}
+			})
+
+			got, err := engine.ApplyEffects(loadContent(t), game, test.investigator, test.effects)
+
+			if err != nil {
+				t.Fatalf("ApplyEffects returned error: %v", err)
+			}
+			if !slices.Equal(got.Events, test.wantEvents) {
+				t.Errorf("events = %q, want %q", got.Events, test.wantEvents)
+			}
+		})
+	}
 }
 
 // Rulebook: "Knocked Unconscious" / "Driven Insane" - the investigator is moved

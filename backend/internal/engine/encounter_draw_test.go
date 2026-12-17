@@ -171,10 +171,29 @@ func TestAnInvestigatorInAStreetDoesNotDraw(t *testing.T) {
 	}
 }
 
+// withTopCard puts the card on top of the deck of the district, so a test does
+// not depend on what the seed draws.
+func withTopCard(t *testing.T, game engine.Game, district, card string) engine.Game {
+	t.Helper()
+	deck := slices.Clone(game.Decks[district])
+	at := slices.Index(deck, card)
+	if at < 0 {
+		t.Fatalf("card %q is not in the deck of %q", card, district)
+	}
+	deck[0], deck[at] = deck[at], deck[0]
+	decks := make(map[string][]string, len(game.Decks))
+	for name, cards := range game.Decks {
+		decks[name] = cards
+	}
+	decks[district] = deck
+	game.Decks = decks
+	return game
+}
+
 // The player sees the entry's text, then the changes it applied, then what was
-// not applied yet. Turn 1 of the demo seed: Mandy draws miskatonic-u-5 at the
-// library (lose 1 Sanity), Michael draws merchant-district-3 at the river docks
-// (a Will check that passes with the seeded dice).
+// not applied yet. The cards are fixed on top of their decks: Mandy draws
+// miskatonic-u-5 at the library (lose 1 Sanity), Michael draws
+// merchant-district-1 at the river docks (a pending effect).
 func TestADrawnEncounterReportsItsTextAndItsChangesAsEvents(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -185,24 +204,22 @@ func TestADrawnEncounterReportsItsTextAndItsChangesAsEvents(t *testing.T) {
 			"Mandy Thompson draws: A book in a dark corner of the library whispers terrible things to you. You lose 1 Sanity.",
 			"Mandy Thompson: lose 1 Sanity",
 		}},
-		{"michael", 2, nil},
+		{"michael", 2, []string{
+			"Michael McGlen draws: You open some crates on the dock. Inside you find useful things; draw 2 Common Items. Then make a Luck (-1) check. If you pass, you manage to escape without being seen. If you fail, you are arrested and taken to the Police Station.",
+			"effect not implemented yet: You open some crates on the dock. Inside you find useful things; draw 2 Common Items. Then make a Luck (-1) check. If you pass, you manage to escape without being seen. If you fail, you are arrested and taken to the Police Station.",
+		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			game := withTopCard(t, demoGame(t), "miskatonic-u", "miskatonic-u-5")
+			game = withTopCard(t, game, "merchant-district", "merchant-district-1")
 			actions := []engine.Action{done, done, endMovement, endMovement}
 			for range test.draws {
 				actions = append(actions, drawEncounter)
 			}
-			events := viewOf(t, play(t, actions...)).Events
-			want := test.want
-			if test.name == "michael" {
-				// The Will (+1) check passes with the seeded dice, so only the text shows.
-				want = []string{
-					"Michael McGlen draws: As you gaze at the waves, you feel a strange urge to throw yourself into the watery embrace of the ocean. Make a Will (+1) check to avoid being lost in time and space.",
-				}
-			}
-			if !slices.Equal(events, want) {
-				t.Errorf("events = %q, want %q", events, want)
+			events := viewOf(t, playOn(t, game, actions...)).Events
+			if !slices.Equal(events, test.want) {
+				t.Errorf("events = %q, want %q", events, test.want)
 			}
 		})
 	}
@@ -216,7 +233,7 @@ func TestArkhamEncountersAdvancesByItselfAfterTheLastDraw(t *testing.T) {
 	if game.Phase != engine.PhaseArkhamEncounters {
 		t.Fatalf("phase after the first draw = %q, want %q", game.Phase, engine.PhaseArkhamEncounters)
 	}
-	if slices.Contains(engine.AvailableActions(loadContent(t), game), endPhase) {
+	if slices.Contains(actionsOf(t, game), endPhase) {
 		t.Errorf("End phase is offered in Arkham Encounters, want only the encounter")
 	}
 
@@ -225,7 +242,7 @@ func TestArkhamEncountersAdvancesByItselfAfterTheLastDraw(t *testing.T) {
 	if game.Phase != engine.PhaseOtherWorldEncounters {
 		t.Errorf("phase after the last draw = %q, want %q", game.Phase, engine.PhaseOtherWorldEncounters)
 	}
-	if got := engine.AvailableActions(loadContent(t), game); !slices.Equal(got, []engine.Action{endPhase}) {
+	if got := actionsOf(t, game); !slices.Equal(got, []engine.Action{endPhase}) {
 		t.Errorf("actions in Other World Encounters = %v, want only End phase", got)
 	}
 }

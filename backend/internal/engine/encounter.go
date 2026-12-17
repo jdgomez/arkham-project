@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/jdgomez/arkham-project/backend/internal/content"
@@ -24,7 +25,7 @@ func ApplyEffects(loaded content.Content, game Game, id string, effects []conten
 
 // ApplyEffectsWithDice is ApplyEffects with the dice a check effect rolls.
 func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id string, effects []content.Effect) (Game, error) {
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+	index := indexOf(game, id)
 	if index < 0 {
 		return game, fmt.Errorf("applying effects: %q: %w", id, ErrUnknownInvestigator)
 	}
@@ -48,10 +49,8 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 		state := &game.Investigators[index]
 		switch effect.Type {
 		case content.EffectGain:
-			game.Events = append(game.Events, effectEvent(sheet.Name, "gain", effect))
-			change(state, sheet, effect.Stat, effect.Amount)
+			game.Events = appendChange(game.Events, sheet.Name, effect.Stat, change(state, sheet, effect.Stat, effect.Amount))
 		case content.EffectLose:
-			game.Events = append(game.Events, effectEvent(sheet.Name, "lose", effect))
 			if applyLoss(&game, state, sheet, effect, len(queue) > 0) {
 				return game, nil
 			}
@@ -85,7 +84,7 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 // Rulebook: "Knocked Unconscious" and "Driven Insane" - the investigator is
 // moved to the hospital or asylum, so the encounter is over.
 func applyLoss(game *Game, state *InvestigatorState, sheet content.Investigator, effect content.Effect, effectsLeft bool) bool {
-	change(state, sheet, effect.Stat, -lossAfterAbility(sheet, effect))
+	game.Events = appendChange(game.Events, sheet.Name, effect.Stat, change(state, sheet, effect.Stat, -lossAfterAbility(sheet, effect)))
 	event := collapse(state, sheet, effect.Stat)
 	if event == "" {
 		return false
@@ -124,7 +123,7 @@ func waitsForPlayer(loaded content.Content, game Game, abilities bool) bool {
 
 // cluesLeft says whether the investigator of the last check has a clue to spend.
 func cluesLeft(game Game) bool {
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == game.LastCheck.Investigator })
+	index := indexOf(game, game.LastCheck.Investigator)
 	return index >= 0 && game.Investigators[index].Clues > 0
 }
 
@@ -161,18 +160,38 @@ func rollCheckEffect(dice Dice, game Game, state InvestigatorState, sheet conten
 }
 
 // change adds delta to a value of the investigator, keeping it between 0 and
-// its maximum when it has one.
-func change(state *InvestigatorState, sheet content.Investigator, stat content.Stat, delta int) {
+// its maximum when it has one. It returns the change that really happened,
+// which is 0 when the value was already at its limit.
+func change(state *InvestigatorState, sheet content.Investigator, stat content.Stat, delta int) int {
+	var value *int
+	limit := math.MaxInt
 	switch stat {
 	case content.StatStamina:
-		state.Stamina = min(max(state.Stamina+delta, 0), sheet.Stamina)
+		value, limit = &state.Stamina, sheet.Stamina
 	case content.StatSanity:
-		state.Sanity = min(max(state.Sanity+delta, 0), sheet.Sanity)
+		value, limit = &state.Sanity, sheet.Sanity
 	case content.StatMoney:
-		state.Money = max(state.Money+delta, 0)
+		value = &state.Money
 	case content.StatClues:
-		state.Clues = max(state.Clues+delta, 0)
+		value = &state.Clues
+	default:
+		return 0
 	}
+	before := *value
+	*value = min(max(before+delta, 0), limit)
+	return *value - before
+}
+
+// appendChange adds the event of a change that really happened; a change of 0
+// reports nothing.
+func appendChange(events []string, name string, stat content.Stat, real int) []string {
+	switch {
+	case real > 0:
+		return append(events, fmt.Sprintf("%s: gain %d %s", name, real, statName(stat)))
+	case real < 0:
+		return append(events, fmt.Sprintf("%s: lose %d %s", name, -real, statName(stat)))
+	}
+	return events
 }
 
 // halves is the divisor of "half their clues".
@@ -229,12 +248,16 @@ func skillValue(sheet content.Investigator, state InvestigatorState, skill conte
 
 // choiceActions lists what the player can do about the pending choice: decline
 // it, or accept it when the investigator can pay its cost.
-func choiceActions(game Game) []Action {
+func choiceActions(game Game) ([]Action, error) {
+	state, err := stateOf(game, game.Choice.Investigator)
+	if err != nil {
+		return nil, fmt.Errorf("listing choice actions: %w", err)
+	}
 	actions := []Action{}
-	if state, ok := stateOf(game, game.Choice.Investigator); ok && state.Money >= game.Choice.Cost {
+	if state.Money >= game.Choice.Cost {
 		actions = append(actions, Action{Type: ActionAccept})
 	}
-	return append(actions, Action{Type: ActionDecline})
+	return append(actions, Action{Type: ActionDecline}), nil
 }
 
 // resolveChoice settles the pending choice: accepting pays its cost and applies
@@ -258,7 +281,7 @@ func resolveChoice(loaded content.Content, game Game, action Action) (Game, erro
 	}
 	game.Rolls = dice.rolled
 	if game.Phase == PhaseArkhamEncounters && game.Pending == nil && game.Choice == nil {
-		game = advanceWhenNobodyEncounters(loaded, game)
+		return advanceWhenNobodyEncounters(loaded, game)
 	}
 	return game, nil
 }
@@ -299,9 +322,4 @@ func holdCheck(loaded content.Content, game *Game, check content.Effect, rest []
 		game.Events = append(game.Events, investigatorName(loaded, game.LastCheck.Investigator)+": check failed, the failed dice can be re-rolled")
 	}
 	return true
-}
-
-// effectEvent names a gain or loss for the view, as it is applied.
-func effectEvent(name, verb string, effect content.Effect) string {
-	return fmt.Sprintf("%s: %s %d %s", name, verb, effect.Amount, statName(effect.Stat))
 }

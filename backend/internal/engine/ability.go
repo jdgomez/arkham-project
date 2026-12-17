@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -41,7 +42,7 @@ func RerollFailed(dice Dice, result CheckResult, required int) CheckResult {
 // check that an investigator's ability can re-roll stops there, as the game's
 // Pending check, until the player uses the ability or keeps the roll.
 func BeginEffects(loaded content.Content, dice Dice, game Game, id string, effects []content.Effect) (Game, error) {
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+	index := indexOf(game, id)
 	if index < 0 {
 		return game, fmt.Errorf("applying effects: %q: %w", id, ErrUnknownInvestigator)
 	}
@@ -65,8 +66,11 @@ func BeginEffects(loaded content.Content, dice Dice, game Game, id string, effec
 // be spent, and then the success or failure branch is applied.
 func ResumeCheck(loaded content.Content, dice Dice, game Game, useAbility bool) (Game, error) {
 	_, index, sheet, err := pendingOf(loaded, game)
-	if err != nil {
+	if errors.Is(err, ErrNoPendingCheck) {
 		return game, ErrActionNotAvailable
+	}
+	if err != nil {
+		return game, fmt.Errorf("resuming the check: %w", err)
 	}
 	if !useAbility {
 		return resolvePending(loaded, dice, game, index, sheet)

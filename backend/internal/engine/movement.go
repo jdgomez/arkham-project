@@ -29,12 +29,17 @@ func movesLeft(loaded content.Content, state InvestigatorState) (int, error) {
 // movement.
 //
 // Rulebook: "Movement Phase" - moving to a connected area costs one point.
-func movementActions(loaded content.Content, game Game) []Action {
+func movementActions(loaded content.Content, game Game) ([]Action, error) {
+	active, err := stateOf(game, game.Active)
+	if err != nil {
+		return nil, fmt.Errorf("listing movement actions: %w", err)
+	}
+	left, err := movesLeft(loaded, active)
+	if err != nil {
+		return nil, fmt.Errorf("listing movement actions: %w", err)
+	}
 	var actions []Action
-	active, ok := stateOf(game, game.Active)
-	// ViewOf rejects content errors before the actions are listed, so here an
-	// error only means the investigator has no moves to offer.
-	if left, err := movesLeft(loaded, active); ok && err == nil && left > 0 {
+	if left > 0 {
 		for _, area := range loaded.Areas() {
 			if area.ID == active.Location {
 				for _, connection := range area.Connections {
@@ -43,14 +48,14 @@ func movementActions(loaded content.Content, game Game) []Action {
 			}
 		}
 	}
-	return append(actions, Action{Type: ActionEndMovement})
+	return append(actions, Action{Type: ActionEndMovement}), nil
 }
 
 // moveActive moves the active investigator to the area of the Action and
 // spends one movement point. The Action must be available.
 func moveActive(game Game, action Action) Game {
 	game.Investigators = slices.Clone(game.Investigators)
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == game.Active })
+	index := indexOf(game, game.Active)
 	game.Investigators[index].Location = action.To
 	game.Investigators[index].MovesSpent++
 	return game
@@ -86,7 +91,7 @@ func beginMovement(loaded content.Content, game Game) (Game, error) {
 func passMovementTo(loaded content.Content, game Game, id string, atStart bool) (Game, error) {
 	game.Events = slices.Clone(game.Events)
 	for ; atStart || id != game.FirstPlayer; atStart = false {
-		index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+		index := indexOf(game, id)
 		if index < 0 {
 			return game, fmt.Errorf("passing movement: %q: %w", id, ErrUnknownInvestigator)
 		}
@@ -109,7 +114,7 @@ func passMovementTo(loaded content.Content, game Game, id string, atStart bool) 
 	if err != nil {
 		return game, err
 	}
-	return advanceWhenNobodyEncounters(loaded, game), nil
+	return advanceWhenNobodyEncounters(loaded, game)
 }
 
 // skipStreets adds the event "<name>: skipped (no actions)" for every
@@ -126,7 +131,10 @@ func skipStreets(loaded content.Content, game Game) (Game, error) {
 	game.Events = slices.Clone(game.Events)
 	id := game.FirstPlayer
 	for range game.Investigators {
-		state, _ := stateOf(game, id)
+		state, err := stateOf(game, id)
+		if err != nil {
+			return game, fmt.Errorf("skipping streets: %w", err)
+		}
 		if inStreet[state.Location] {
 			sheet, ok := loaded.Investigator(id)
 			if !ok {

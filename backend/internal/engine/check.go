@@ -110,7 +110,7 @@ func pendingOf(loaded content.Content, game Game) (PendingCheck, int, content.In
 		return PendingCheck{}, 0, content.Investigator{}, ErrNoPendingCheck
 	}
 	id := game.LastCheck.Investigator
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+	index := indexOf(game, id)
 	sheet, ok := loaded.Investigator(id)
 	if index < 0 || !ok {
 		return PendingCheck{}, 0, content.Investigator{}, fmt.Errorf("pending check: %q: %w", id, ErrUnknownInvestigator)

@@ -81,7 +81,11 @@ func failedCheckOf(t *testing.T, id string, faces []int) engine.Game {
 
 func actionsOf(t *testing.T, game engine.Game) []engine.Action {
 	t.Helper()
-	return engine.AvailableActions(loadContent(t), game)
+	actions, err := engine.AvailableActions(loadContent(t), game)
+	if err != nil {
+		t.Fatalf("AvailableActions returned error: %v", err)
+	}
+	return actions
 }
 
 // A failed check stops before its branch applies, and the player is offered

@@ -62,6 +62,10 @@ func ViewOf(loaded content.Content, game Game) (PlayerView, error) {
 	if !ok {
 		return PlayerView{}, fmt.Errorf("composing view: Ancient One %q does not exist", game.AncientOne)
 	}
+	actions, err := AvailableActions(loaded, game)
+	if err != nil {
+		return PlayerView{}, fmt.Errorf("composing view: %w", err)
+	}
 	return PlayerView{
 		Turn:             game.Turn,
 		Phase:            game.Phase,
@@ -70,7 +74,7 @@ func ViewOf(loaded content.Content, game Game) (PlayerView, error) {
 		AncientOne:       ancientOne,
 		FirstPlayer:      game.FirstPlayer,
 		Active:           game.Active,
-		AvailableActions: AvailableActions(loaded, game),
+		AvailableActions: actions,
 		Events:           append([]string{}, game.Events...),
 		LastCheck:        game.LastCheck,
 		Choice:           game.Choice,

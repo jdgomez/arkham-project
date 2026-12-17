@@ -57,7 +57,7 @@ func TestAChoiceOffersAcceptOnlyToWhoCanPay(t *testing.T) {
 			if game.Choice == nil {
 				t.Fatal("game has no choice pending, want one")
 			}
-			if got := engine.AvailableActions(loadContent(t), game); !slices.Equal(got, test.want) {
+			if got := actionsOf(t, game); !slices.Equal(got, test.want) {
 				t.Errorf("available actions = %v, want %v", got, test.want)
 			}
 		})
@@ -116,7 +116,7 @@ func TestAChoiceHoldsEveryOtherActionBack(t *testing.T) {
 	game := offered(t, 6, payFee)
 
 	// Upkeep is on and Mandy is active, so without the choice "Done" is available.
-	if !slices.Contains(engine.AvailableActions(loadContent(t), demoGame(t)), done) {
+	if !slices.Contains(actionsOf(t, demoGame(t)), done) {
 		t.Fatal("precondition: Done is not available in the demo game")
 	}
 	_, err := engine.Apply(loadContent(t), game, done)
@@ -146,7 +146,7 @@ func TestACostlessChoiceIsAlwaysOffered(t *testing.T) {
 	game := offered(t, 0, free)
 
 	want := []engine.Action{accept, decline}
-	if got := engine.AvailableActions(loadContent(t), game); !slices.Equal(got, want) {
+	if got := actionsOf(t, game); !slices.Equal(got, want) {
 		t.Errorf("available actions = %v, want %v", got, want)
 	}
 }
