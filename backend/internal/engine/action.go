@@ -92,7 +92,7 @@ var phaseOrder = []Phase{
 // It fails if the game does not hold the investigators it refers to.
 func AvailableActions(loaded content.Content, game Game) ([]Action, error) {
 	if game.Pending != nil {
-		return pendingActions(loaded, game), nil
+		return pendingActions(loaded, game)
 	}
 	if game.Choice != nil {
 		return choiceActions(game)
@@ -185,7 +185,14 @@ func endPhase(game Game) (Game, error) {
 
 // pendingActions lists what the player can do about the check that waits: spend
 // clues or stop, and use an ability on the failed dice or keep the roll.
-func pendingActions(loaded content.Content, game Game) []Action {
+// It fails if the check has no record or its investigator is not in the game.
+func pendingActions(loaded content.Content, game Game) ([]Action, error) {
+	if game.LastCheck == nil {
+		return nil, ErrNoPendingCheck
+	}
+	if _, err := stateOf(game, game.LastCheck.Investigator); err != nil {
+		return nil, fmt.Errorf("listing pending check actions: %w", err)
+	}
 	var actions []Action
 	if cluesLeft(game) {
 		actions = append(actions, Action{Type: ActionSpendClue}, Action{Type: ActionStopSpending})
@@ -193,5 +200,5 @@ func pendingActions(loaded content.Content, game Game) []Action {
 	if game.Pending.Abilities && canReroll(loaded, game) {
 		actions = append(actions, Action{Type: ActionUseAbility}, Action{Type: ActionKeepRoll})
 	}
-	return actions
+	return actions, nil
 }

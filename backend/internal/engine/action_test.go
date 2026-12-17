@@ -137,6 +137,10 @@ func TestAGameThatNamesAnUnknownInvestigatorFailsInsteadOfOfferingActions(t *tes
 		{"Arkham Encounters with an unknown first player", func(g *engine.Game) {
 			g.Phase, g.Active, g.FirstPlayer = engine.PhaseArkhamEncounters, "", "ghost"
 		}},
+		{"a pending check of an unknown investigator", func(g *engine.Game) {
+			g.Pending = &engine.PendingCheck{}
+			g.LastCheck = &engine.CheckRecord{Investigator: "ghost"}
+		}},
 		{"a choice offered to an unknown investigator", func(g *engine.Game) {
 			g.Choice = &engine.Choice{Investigator: "ghost", Cost: 1}
 		}},
@@ -157,5 +161,23 @@ func TestAGameThatNamesAnUnknownInvestigatorFailsInsteadOfOfferingActions(t *tes
 				t.Errorf("Apply error = %v, want ErrUnknownInvestigator", err)
 			}
 		})
+	}
+}
+
+// Settling a check that waits for an investigator who is not in the game
+// reports that, not that the Action is unavailable; with no check waiting the
+// Action is unavailable.
+func TestResumingACheckReportsWhyItCannot(t *testing.T) {
+	corrupt := demoGame(t)
+	corrupt.Pending = &engine.PendingCheck{}
+	corrupt.LastCheck = &engine.CheckRecord{Investigator: "ghost"}
+
+	_, err := engine.ResumeCheck(loadContent(t), &fixedDice{}, corrupt, false)
+	if !errors.Is(err, engine.ErrUnknownInvestigator) {
+		t.Errorf("error with an unknown investigator = %v, want ErrUnknownInvestigator", err)
+	}
+	_, err = engine.ResumeCheck(loadContent(t), &fixedDice{}, demoGame(t), false)
+	if !errors.Is(err, engine.ErrActionNotAvailable) {
+		t.Errorf("error with no check waiting = %v, want ErrActionNotAvailable", err)
 	}
 }
