@@ -305,3 +305,163 @@ The effect queue (`applyQueue`) is a good core: one loop, a queue that branches 
 - **Risk:** low.
 - **Effort:** S
 - **Priority:** P3
+
+## Area 3 - backend/internal/engine tests
+
+Scope: the 19 `_test.go` files of `backend/internal/engine` (98 top-level tests, about 3200 lines), held to the `tdd` skill and to the test rules of D17 and `.claude/skills/project-review/SKILL.md`. Findings use the prefix `ENGT-`.
+
+The suite is in good shape: tests are named as behaviors in the glossary's words, most cite the rulebook section they pin, rule tests are table-driven as D17 asks, guard tests check both the error and that the game is unchanged, and the whole package runs in about 0.8 s with `-count=1`. The findings are about how the suite grew slice by slice: rule tests that silently lean on the demo seed (against D17), helpers duplicated across files, four ways to check "unchanged", and several assertions whose expected value comes from the code under test.
+
+### ENGT-01 - Rule tests depend on what the demo seed draws and rolls
+
+- **Category:** test smell, decision compliance (D17)
+- **Locations:** `backend/internal/engine/encounter_draw_test.go:107`, `backend/internal/engine/check_effect_test.go:171`, `backend/internal/engine/movement_test.go:38-48`, `backend/internal/engine/upkeep_test.go:188`, `backend/internal/engine/scenario_test.go:32`, `backend/internal/engine/movement_test.go:203`, `backend/internal/engine/move_delay_test.go:141`, `backend/internal/engine/encounter_draw_test.go:265`
+- **Evidence:** D17 and the project review rule say "a rule test that depends on a particular seed producing the right dice is a finding". `TestTheDrawnEntryIsAppliedToItsInvestigatorOnly` relies on the seed drawing "A book in a dark corner" for Mandy and on Michael's Will check passing "with the seeded dice (5, 5, 2, 6, 2)"; `TestTheLastRollSurvivesLaterActionsUntilTheNextCheckReplacesIt` expects that same seeded roll. Turn-flow tests (first player passing on, ending phases turn after turn, Movement points restored, a Delayed investigator, Arkham Encounters advancing by itself) play whole turns with `drawEncounter` and work only because the seed's cards do not pause; `restOfTurnNumber` hardcodes that on turn 2 "Michael draws first and his check fails ... Mandy draws the library card, a choice she declines". `withTopCard` and `FixRolls` exist precisely to avoid this (`encounter_draw_test.go:175-189`), but only one test uses them.
+- **Proposed change:** keep the seed only in the named scenario tests (`TestTheDemoSeed*`, `TestOnTheDemoSeed*`, `TestDemoSeedDrivesMichaelInsaneOnTurn11`, `TestSpendingTwoCluesOnTheSeededDiceThenStopping`). Rewrite the others to state their inputs: put a known card on top with `withTopCard` (or move both investigators to streets when the test is about turn flow, not encounters) and fix any dice with `FixRolls`. `restOfTurnNumber` and `restOfTurnTwo` then disappear from rule tests.
+- **Benefit:** complies with D17; a change to the randomness scheme (ENG-01) or to the encounter decks breaks only the scenario tests, which is what they are for, instead of a dozen unrelated turn-flow tests.
+- **Risk:** low; the rewritten tests should be shown red against a permissive stub like any guard.
+- **Effort:** M
+- **Priority:** P2
+
+### ENGT-02 - The same seed facts are restated in several tests and comments
+
+- **Category:** duplication
+- **Locations:** `backend/internal/engine/encounter_draw_test.go:104-106`, `backend/internal/engine/encounter_draw_test.go:297-307`, `backend/internal/engine/check_effect_test.go:173-175`, `backend/internal/engine/movement_test.go:35-40`, `backend/internal/engine/ability_test.go:293-297`, `backend/internal/engine/scenario_test.go:60-79`
+- **Evidence:** Michael's turn-1 Will check `{5, 5, 2, 6, 2}` is written in two expectations and one comment; "turn 2, Michael's Speed check fails" is in the comment of `restOfTurnTwo`, in `TestOnTheDemoSeedMandyRerollsMichaelsFailedCheck` (which spells out the turn-1 and turn-2 script inline again instead of using `restOfTurn`) and in `TestDemoSeedDrivesMichaelInsaneOnTurn11`. The turn-11 scenario also carries its own per-turn `switch` of which turns draw one card and which pause.
+- **Proposed change:** after ENGT-01, gather the seed's recorded script in `scenario_test.go`: one documented `demoSeedTurn(n)` (or a table of turns) that every seed scenario uses, and one constant for the recorded first roll, which the E2E test of plan S5 also replays.
+- **Benefit:** when the seed's outcome changes on purpose, one place is updated; the scenarios read as stories instead of action lists.
+- **Risk:** low.
+- **Effort:** S
+- **Priority:** P3
+
+### ENGT-03 - Tests steer and assert the dice counter `Rolls`
+
+- **Category:** test coupled to implementation detail
+- **Locations:** `backend/internal/engine/spend_clues_test.go:225`, `backend/internal/engine/spend_clues_test.go:206`, `backend/internal/engine/spend_clues_test.go:242`, `backend/internal/engine/state.go:37-38`
+- **Evidence:** `TestSpendingTwoCluesOnTheSeededDiceThenStopping` sets `game.Rolls = 4` to land on "the seed's fifth roll", then asserts `game.Rolls == 6`; `TestSpendingAClueAddsTheRolledDieToThePendingCheck` asserts `got.Rolls - game.Rolls == 0` (fixed dice do not advance the counter). `Rolls` is the D14 stream counter, not something a player sees; both tests break if the counter's scheme changes (ENG-01) while the behavior stays the same.
+- **Proposed change:** let the scenario reach its state by playing Actions from the demo game (as the other seed scenarios do), and drop the `Rolls` assertions; if "a fixed die does not consume the seed" matters, state it as a scenario: the next seeded check after a clue spent with fixed dice rolls the face it would have rolled anyway.
+- **Benefit:** the tests observe behavior at the seam, as the project review rule asks.
+- **Risk:** low.
+- **Effort:** S
+- **Priority:** P3
+
+### ENGT-04 - Two fake dice with different failure modes
+
+- **Category:** consistency, test seam
+- **Locations:** `backend/internal/engine/check_test.go:11-21`, `backend/internal/engine/export_test.go:9-22`, `backend/internal/engine/encounter_test.go:375`, `backend/internal/engine/encounter_draw_test.go:225`
+- **Evidence:** `fixedDice` (for `ApplyEffectsWithDice`, `BeginEffects`, `ResumeCheck`, `SpendClue`) indexes `f.faces[f.rolled]` and panics with "index out of range" when a test rolls more dice than it stated, so `TestCollapsingEndsTheEncounter` pads with ten 1s just in case. `FixRolls` (for `Apply`) fails cleanly with `t.Fatalf`, but patches a package variable, so no engine test can run in parallel (there is no `t.Parallel` in the package), and it silently does nothing when given no faces, which `TestADrawnEncounterReportsItsTextAndItsChangesAsEvents` uses as a per-row "use the seed" switch.
+- **Proposed change:** the test-side half of ENG-02: once there is one dice seam, keep one fake in `helpers_test.go` that fails the test with the die number on overflow and reports unrolled faces at cleanup (a test that states dice it never rolls is wrong too). Rows that roll no dice do not call it.
+- **Benefit:** one way to state dice; a clear failure instead of a panic; parallel tests become possible.
+- **Risk:** low.
+- **Effort:** S
+- **Priority:** P3
+
+### ENGT-05 - Two identical lookup helpers and seven ways to change an investigator
+
+- **Category:** duplication, test setup
+- **Locations:** `backend/internal/engine/upkeep_test.go:16-25`, `backend/internal/engine/encounter_test.go:13-22`, `backend/internal/engine/encounter_test.go:262-273`, `backend/internal/engine/check_effect_test.go:64-78`, `backend/internal/engine/move_delay_test.go:13-20`, `backend/internal/engine/choice_test.go:26-39`, `backend/internal/engine/encounter_test.go:73-77`, `backend/internal/engine/upkeep_test.go:122`, `backend/internal/engine/apply_no_mutation_test.go:36-38`
+- **Evidence:** `investigator` and `stateOfInvestigator` are the same function with different names and messages. Setting up an investigator is done by `withInvestigator` (clones the slice, fails on an unknown id), `setClues` and `setLoreLuck` (mutate in place, silently ignore an unknown id), `delayed`, the loop inside `offered`, an inline loop in `TestApplyingEffectsChangesTheInvestigatorsValues`, an index (`game.Investigators[0].Sliders = ...`) and another inline loop in `TestApplyDoesNotChangeTheGivenGame`. A typo in an id passed to `setClues` makes the test exercise the wrong setup without failing.
+- **Proposed change:** one `investigatorOf(t, game, id)` and one `withInvestigator(t, game, id, change)` in `helpers_test.go`; `mandyWithClues`, `offered`, `delayed` and `failedCheckOf` are built on them; indexes by position go.
+- **Benefit:** one setup idiom; unknown ids always fail; no in-place mutation of a slice another game may share (ENG-07).
+- **Risk:** none; mechanical.
+- **Effort:** S
+- **Priority:** P2
+
+### ENGT-06 - Shared helpers live where they were first needed, and Actions are spelled two ways
+
+- **Category:** test organization, consistency
+- **Locations:** `backend/internal/engine/helpers_test.go:13-38`, `backend/internal/engine/scenario_test.go:11-30`, `backend/internal/engine/encounter_draw_test.go:125-135`, `backend/internal/engine/ability_test.go:82-89`, `backend/internal/engine/upkeep_test.go:14`, `backend/internal/engine/encounter_draw_test.go:14-27`, `backend/internal/engine/action_test.go:21-47`, `backend/internal/engine/action_test.go:104-110`, `backend/internal/engine/scenario_test.go:39-46`, `backend/internal/engine/choice_test.go:190`
+- **Evidence:** `helpers_test.go` holds three helpers, while `play` sits in `scenario_test.go`, `playOn` in `encounter_draw_test.go`, `actionsOf` in `ability_test.go`, `done` in `upkeep_test.go`, `drawEncounter`/`keepRoll`/`endPhase` in `encounter_draw_test.go` and `decline` in `choice_test.go`, all used across files. `play` and `playOn` repeat the same loop. `endPhases` builds `engine.Action{Type: "End phase"}` although `endPhase` exists; `action_test.go` and `scenario_test.go` use the literals `"End phase"`, `"Done"`, `"Shift slider"`, `"Upkeep"`, `"Movement"` where the rest of the suite uses the constants, and `choice_test.go:190` writes `{Type: engine.ActionUseAbility}` next to the `useAbility` variable. This mirrors ENG-11 on the production side.
+- **Proposed change:** move the cross-file helpers and Action variables to `helpers_test.go`; `play(t, actions...)` becomes `playOn(t, demoGame(t), actions...)`; use the constants everywhere. **Question for the owner:** are the literal strings in `action_test.go` meant to pin the wire values of the Action types and phases? If so, keep that in one explicit test of the wire contract (see ENG-12) and use constants elsewhere.
+- **Benefit:** a new test file finds its helpers in one place; a rename of an Action type is one edit.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### ENGT-07 - "The given game is unchanged" is checked four different ways
+
+- **Category:** consistency, weak assertion
+- **Locations:** `backend/internal/engine/apply_no_mutation_test.go:12-19`, `backend/internal/engine/encounter_test.go:117-160`, `backend/internal/engine/ability_test.go:185-196`, `backend/internal/engine/choice_test.go:197`
+- **Evidence:** `TestApplyDoesNotChangeTheGivenGame` compares a JSON snapshot of the whole game, which catches changes through shared slices and maps. `TestApplyingEffectsDoesNotChangeTheGivenGame` clones only `Investigators` and `Events`; `TestKeepingTheRollDoesNotChangeTheGameItWasGiven` clones only `Investigators`; `TestAFailedCheckInAChoiceBranchWaitsForTheCluesOfThePlayer` checks two fields. A mutation of `Decks`, `Encounters`, `LastCheck` or `Pending` in place would pass the three partial checks.
+- **Proposed change:** move `snapshot` to `helpers_test.go` as `assertUnchanged(t, game, func())` (snapshot, run, compare) and use it in all four places; it is the strongest of the four and no longer.
+- **Benefit:** every copy-on-write path (ENG-07) is guarded the same, strong way.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### ENGT-08 - Expected values read from the view under test
+
+- **Category:** test smell (tautological expectation)
+- **Locations:** `backend/internal/engine/upkeep_test.go:174-184`, `backend/internal/engine/upkeep_test.go:229-234`, `backend/internal/engine/movement_test.go:191-201`, `backend/internal/engine/movement_test.go:215-219`
+- **Evidence:** `mandy.FocusLeft != mandy.Focus-1`, `state.FocusLeft != state.Focus` and `state.MovesLeft != state.Skills.Speed` take the expectation from the same `PlayerView` whose values are being tested: if `ViewOf` computed Speed or Focus wrongly, both sides would agree. `TestTheActiveInvestigatorStartsMovementWithTheirSpeedInPoints` also asserts nothing if no row matches `game.Active`. The `tdd` skill asks for expected values from an independent source of truth.
+- **Proposed change:** state the numbers from the investigator sheets, as `TestFocusRules` and `TestMovementActions` already do ("Mandy Speed 2, Focus 2; Michael Speed 2, Focus 1"), and look up the active investigator by id with a failure if absent.
+- **Benefit:** the tests can fail when the view is wrong.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### ENGT-09 - Tests pin `End phase` in states a real game never reaches
+
+- **Category:** test of unreachable behavior, question for the owner
+- **Locations:** `backend/internal/engine/action_test.go:13-57`, `backend/internal/engine/action_test.go:109`, `backend/internal/engine/action.go:13-15`, `backend/internal/engine/action.go:115`
+- **Evidence:** `TestEndPhaseMovesToTheNextPhase` applies `End phase` to `engine.Game{Turn: 1, Phase: "Upkeep"}` and `"Movement"` with no investigators, and `TestAvailableActions` expects `End phase` in "Movement without investigators". In a real game Upkeep and Movement always have an active investigator and offer `Done` / `End movement`; `End phase` there comes only from the fallback at the end of `AvailableActions`, which `action.go:13` calls provisional. These rows freeze that fallback and the second phase-transition mechanism of ENG-04.
+- **Proposed change:** decide whether a game without investigators is valid. If not, make `Apply` reject it and replace the rows with phase transitions played through the demo game (Upkeep -> Movement by `Done`, Movement -> Arkham Encounters by `End movement`); keep the table only for Other World Encounters and Mythos, where `End phase` is real.
+- **Benefit:** tests describe what players can do; ENG-04 can be fixed without rewriting tests of impossible states.
+- **Risk:** low.
+- **Effort:** S
+- **Priority:** P3
+
+### ENGT-10 - Table rows with fields that only some rows read
+
+- **Category:** test smell (conditional table logic)
+- **Locations:** `backend/internal/engine/encounter_draw_test.go:196-242`, `backend/internal/engine/move_delay_test.go:24-56`, `backend/internal/engine/check_effect_test.go:15-62`
+- **Evidence:** in `TestADrawnEncounterReportsItsTextAndItsChangesAsEvents`, "`checkPassed` is only read when dice are fixed", `draws` and `after` vary per row, and `FixRolls` is a no-op for rows without dice. `TestAMoveEffect` has a `wantErr` row that returns early, so its `wantAreas` is unused. `TestACheckEffectAppliesTheBranchTheDiceDecide` has a `noClues` flag whose only purpose is to dodge the clue pause (S6), so the failure rows test a different setup from the success rows (and the test runs the abilities-off mode of ENG-16).
+- **Proposed change:** split each table by behavior: "an entry's text and its changes are events" without dice, "a check entry reports its roll" with dice; the move to a non-existent area becomes its own guard test; the check-branch rows all use an investigator with no clues (or stop spending explicitly).
+- **Benefit:** each row reads as one case with no hidden branches; failures point at one behavior.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### ENGT-11 - Assertions pack unrelated values into arrays
+
+- **Category:** test readability
+- **Locations:** `backend/internal/engine/spend_clues_test.go:76-79`, `backend/internal/engine/spend_clues_test.go:206-208`, `backend/internal/engine/spend_clues_test.go:242-245`, `backend/internal/engine/spend_clues_test.go:254-259`, `backend/internal/engine/move_delay_test.go:29`, `backend/internal/engine/move_delay_test.go:63-64`
+- **Evidence:** `[5]int{mandy.Clues, mandy.Money - before.Money, mandy.Sanity - before.Sanity, got.Rolls - game.Rolls, btoi(got.Pending != nil)}` against `[5]int{3, 3, 0, 0, 0}` mixes absolute values, differences, a counter and a boolean turned into an int by the `btoi` helper; a failure prints five bare numbers. `[2]bool // Mandy, Michael` relies on position.
+- **Proposed change:** compare a small named struct (`struct{ Clues, Money, Sanity int; Pending bool }`) or assert per field, with absolute expected values from the sheet; delete `btoi`.
+- **Benefit:** failure messages name what differs; no arithmetic in assertions.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### ENGT-12 - Stale comments, a misnamed test and magic slider positions
+
+- **Category:** stale comments, unclear names, magic values
+- **Locations:** `backend/internal/engine/movement_test.go:50-53`, `backend/internal/engine/ability_test.go:54-56`, `backend/internal/engine/spend_clues_test.go:159`, `backend/internal/engine/upkeep_test.go:189`, `backend/internal/engine/ability_test.go:64-73`, `backend/internal/engine/check_effect_test.go:12-14`
+- **Evidence:** the comment "intoMovement plays Upkeep with Mandy shifting Speed once ..." sits on `intoMovementWithoutShifting`, which shifts nothing. `loreCheck`'s comment says "one success needed" but it takes `required`. `TestWhileAChoiceIsPendingOnlyTheClueActionsAreAvailable` is about a pending check, not a Choice (a glossary term with its own tests in `choice_test.go`). The comment "then End phase for Arkham, Other World and Mythos" predates Arkham Encounters advancing by itself after the draws. `failedCheckOf` maps ids to slider positions (`position := 2`, `3` for Michael) so both reach Lore 3, a fact of the sheets repeated in table columns of `check_effect_test.go`.
+- **Proposed change:** fix the four comments and the name (`TestAPendingCheckOffersOnlyTheClueActions`); replace the position numbers with a named helper such as `withLore(t, game, id, 3)` that finds the slider position from the sheet, or with named constants explaining the sheet value they produce.
+- **Benefit:** comments that can be trusted; glossary terms used precisely.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### ENGT-13 - Rule tests are coupled to the real content, and reload it on every Action
+
+- **Category:** test design, efficiency, question for the owner
+- **Locations:** `backend/internal/engine/helpers_test.go:13-20`, `backend/internal/engine/scenario_test.go:11-22`, `backend/internal/engine/encounter_draw_test.go:197-215`, `backend/internal/engine/encounter_test.go:28`, `backend/internal/engine/setup_test.go:33-49`, `backend/internal/engine/setup_content_test.go:20-33`
+- **Evidence:** every test except `setup_content_test.go` loads `../../../content` through `contentyaml`, and the expectations restate the content: full card texts of three encounter cards (one 300-character `speedCheckText`), the sheets' Sanity/Stamina/money/clues, the district of each location. A copy edit or a balance change in `content/` breaks engine rule tests that are not about that card. `loadContent` re-reads and re-parses the YAML on every call, and `play`, `playOn`, `actionsOf` and `viewOf` call it once per Action, so the 11-turn scenario parses the content dozens of times; the package still runs in about 0.8 s, but the cost grows with every content file and every scenario. `smallContent` shows that content built in Go is already possible.
+- **Proposed change:** load the real content once per test binary (`sync.OnceValues` in `helpers_test.go`). **Question for the owner:** should rule tests use a small Go-built fixture (two investigators, a few locations, a few cards written for the test) and keep the real `content/` for the demo, the scenario tests and the content validation test of D13? Card texts in event expectations would then be the fixture's short texts.
+- **Benefit:** rule tests fail only for rule changes; content authors can edit `content/` without touching engine tests; the suite stays fast as content grows.
+- **Risk:** a fixture can drift from the real content; the scenario tests and D13's validation test still cover the real files.
+- **Effort:** M
+- **Priority:** P3
+
+### ENGT-14 - Guard tests of uneven strength, and one missing guard
+
+- **Category:** missing guard cases, consistency
+- **Locations:** `backend/internal/engine/upkeep_test.go:138-146`, `backend/internal/engine/choice_test.go:154-171`, `backend/internal/engine/street_skip_test.go:64-75`, `backend/internal/engine/setup_content_test.go:52-62`, `backend/internal/engine/ability_test.go:351-374`
+- **Evidence:** most rejection tests assert `errors.Is(err, engine.ErrActionNotAvailable)` and that the game is unchanged, but `TestShiftingPastTheEndIsRejected` accepts any error and does not check the game; `TestADecisionThatFailsKeepsTheChoicePending` says "the game is returned as it was" yet checks only `Choice`; `TestEndingMovementWithAnUnknownFirstPlayerFails` does not check the returned game; `TestNewGameFailsOnAnAncientOneThatDoesNotExist` accepts any error. The ENG-19 case (spending the last clue on a failed check while the re-roll is still offered) has no test: `TestAFailedCheckOffersCluesAndTheAbilityTogether` covers only the ability-first order.
+- **Proposed change:** use one guard shape everywhere: the specific sentinel (add one for an unknown Ancient One if the API maps it) plus `assertUnchanged` from ENGT-07. Add the clue-first test of ENG-19 with its fix.
+- **Benefit:** a guard fails for the right reason, as D17's red rule assumes; the ENG-19 path gets its regression test.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
