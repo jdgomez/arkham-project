@@ -29,15 +29,17 @@ func movesLeft(loaded content.Content, state InvestigatorState) (int, error) {
 // movement.
 //
 // Rulebook: "Movement Phase" - moving to a connected area costs one point.
-func movementActions(loaded content.Content, game Game) []Action {
-	var actions []Action
-	// ViewOf rejects content errors before the actions are listed, so here an
-	// error only means the investigator has no moves to offer.
+func movementActions(loaded content.Content, game Game) ([]Action, error) {
 	active, err := stateOf(game, game.Active)
 	if err != nil {
-		return append(actions, Action{Type: ActionEndMovement})
+		return nil, fmt.Errorf("listing movement actions: %w", err)
 	}
-	if left, err := movesLeft(loaded, active); err == nil && left > 0 {
+	left, err := movesLeft(loaded, active)
+	if err != nil {
+		return nil, fmt.Errorf("listing movement actions: %w", err)
+	}
+	var actions []Action
+	if left > 0 {
 		for _, area := range loaded.Areas() {
 			if area.ID == active.Location {
 				for _, connection := range area.Connections {
@@ -46,7 +48,7 @@ func movementActions(loaded content.Content, game Game) []Action {
 			}
 		}
 	}
-	return append(actions, Action{Type: ActionEndMovement})
+	return append(actions, Action{Type: ActionEndMovement}), nil
 }
 
 // moveActive moves the active investigator to the area of the Action and

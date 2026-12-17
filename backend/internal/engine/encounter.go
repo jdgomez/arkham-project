@@ -249,8 +249,12 @@ func skillValue(sheet content.Investigator, state InvestigatorState, skill conte
 // choiceActions lists what the player can do about the pending choice: decline
 // it, or accept it when the investigator can pay its cost.
 func choiceActions(game Game) ([]Action, error) {
+	state, err := stateOf(game, game.Choice.Investigator)
+	if err != nil {
+		return nil, fmt.Errorf("listing choice actions: %w", err)
+	}
 	actions := []Action{}
-	if state, err := stateOf(game, game.Choice.Investigator); err == nil && state.Money >= game.Choice.Cost {
+	if state.Money >= game.Choice.Cost {
 		actions = append(actions, Action{Type: ActionAccept})
 	}
 	return append(actions, Action{Type: ActionDecline}), nil

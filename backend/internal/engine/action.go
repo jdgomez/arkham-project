@@ -98,13 +98,17 @@ func AvailableActions(loaded content.Content, game Game) ([]Action, error) {
 		return choiceActions(game)
 	}
 	if game.Phase == PhaseUpkeep && game.Active != "" {
-		return upkeepActions(game), nil
+		return upkeepActions(game)
 	}
 	if game.Phase == PhaseMovement && game.Active != "" {
-		return movementActions(loaded, game), nil
+		return movementActions(loaded, game)
 	}
 	if game.Phase == PhaseArkhamEncounters {
-		if _, ok, err := nextToEncounter(loaded, game); err == nil && ok {
+		_, ok, err := nextToEncounter(loaded, game)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
 			return []Action{{Type: ActionEncounter}}, nil
 		}
 	}

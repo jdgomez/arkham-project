@@ -119,3 +119,43 @@ func TestAvailableActions(t *testing.T) {
 		})
 	}
 }
+
+// A game whose Active, First player or Choice names an investigator who is not
+// in the game is corrupt: listing the Actions reports it, in AvailableActions
+// and through ViewOf and Apply, instead of offering a normal-looking End phase.
+func TestAGameThatNamesAnUnknownInvestigatorFailsInsteadOfOfferingActions(t *testing.T) {
+	tests := []struct {
+		name    string
+		corrupt func(*engine.Game)
+	}{
+		{"Upkeep with an unknown active investigator", func(g *engine.Game) {
+			g.Phase, g.Active = engine.PhaseUpkeep, "ghost"
+		}},
+		{"Movement with an unknown active investigator", func(g *engine.Game) {
+			g.Phase, g.Active = engine.PhaseMovement, "ghost"
+		}},
+		{"Arkham Encounters with an unknown first player", func(g *engine.Game) {
+			g.Phase, g.Active, g.FirstPlayer = engine.PhaseArkhamEncounters, "", "ghost"
+		}},
+		{"a choice offered to an unknown investigator", func(g *engine.Game) {
+			g.Choice = &engine.Choice{Investigator: "ghost", Cost: 1}
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := demoGame(t)
+			test.corrupt(&game)
+
+			actions, err := engine.AvailableActions(loadContent(t), game)
+			if !errors.Is(err, engine.ErrUnknownInvestigator) {
+				t.Errorf("AvailableActions = %v, %v; want ErrUnknownInvestigator", actions, err)
+			}
+			if _, err := engine.ViewOf(loadContent(t), game); !errors.Is(err, engine.ErrUnknownInvestigator) {
+				t.Errorf("ViewOf error = %v, want ErrUnknownInvestigator", err)
+			}
+			if _, err := engine.Apply(loadContent(t), game, endPhase); !errors.Is(err, engine.ErrUnknownInvestigator) {
+				t.Errorf("Apply error = %v, want ErrUnknownInvestigator", err)
+			}
+		})
+	}
+}

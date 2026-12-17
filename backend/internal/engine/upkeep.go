@@ -15,11 +15,13 @@ var sliderPairs = []Slider{SliderSpeedSneak, SliderFightWill, SliderLoreLuck}
 //
 // Rulebook: "Upkeep Phase" - Focus: the investigator may move their sliders,
 // each step costing one point of Focus, up to their Focus.
-func upkeepActions(game Game) []Action {
-	var actions []Action
-	// A game without its active investigator has nothing to shift.
+func upkeepActions(game Game) ([]Action, error) {
 	active, err := stateOf(game, game.Active)
-	if err == nil && active.FocusSpent < active.Focus {
+	if err != nil {
+		return nil, fmt.Errorf("listing upkeep actions: %w", err)
+	}
+	var actions []Action
+	if active.FocusSpent < active.Focus {
 		for _, slider := range sliderPairs {
 			position := *sliderPosition(&active.Sliders, slider)
 			if position > 0 {
@@ -30,7 +32,7 @@ func upkeepActions(game Game) []Action {
 			}
 		}
 	}
-	return append(actions, Action{Type: ActionDone})
+	return append(actions, Action{Type: ActionDone}), nil
 }
 
 // shiftSlider moves the active investigator's slider one step and spends one
