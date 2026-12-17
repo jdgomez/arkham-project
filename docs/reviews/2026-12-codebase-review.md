@@ -708,3 +708,108 @@ This layer is the thinnest part of the code base and keeps D10 and D11: the hand
 - **Risk:** none.
 - **Effort:** S
 - **Priority:** P3
+
+## Area 6 - frontend/src
+
+Scope: the Svelte 5 SPA (`main.ts`, `api.ts`, `App.svelte` and its five components), its component tests (`*.test.ts`, 11 tests that run in about 1 s) and the generated contract (`generated/engine.ts`, `generated/content.ts`). Findings use the `FE-` prefix. The generated content types using YAML names (CNT-01) and the action type doubling as the button label (ENG-12) are not repeated here; the Playwright suites are area 7.
+
+The front end keeps D15 and D17: a single screen with no router, components that only render the Player View and emit Actions, no rule logic, few component tests, and one request at a time so a late answer never overwrites a newer one. Its types come from the generated files, as D12 asks. The findings are about the edges of that contract: the components still spell some wire ids by hand next to the generated constants, the same "name of this id" lookup and the same display-label job are written several times, the error and in-flight paths are tested nowhere, and the component tests mix fixture and assertion styles.
+
+### FE-01 - Wire ids are spelled by hand next to the generated constants
+
+- **Category:** consistency, magic values
+- **Locations:** `frontend/src/ActionList.svelte:16-20`, `frontend/src/ActionList.svelte:23`, `frontend/src/ActionList.svelte:26`, `frontend/src/App.svelte:43`, `frontend/src/App.svelte:8`, `frontend/src/generated/engine.ts:32`, `frontend/src/generated/engine.ts:40`, `frontend/src/generated/engine.ts:71-77`, `frontend/src/generated/engine.ts:159`
+- **Evidence:** `labelOf` compares `action.type === 'Shift slider'` and `action.type === 'Move'`, `App.svelte` tests `view.phase === 'Movement'`, and `sliderNames` is a `Record<string, string>` keyed by the literals `'speed-sneak'`, `'fight-will'`, `'lore-luck'`. The generated module already exports `ActionShiftSlider`, `ActionMove`, `PhaseMovement`, `SliderSpeedSneak`... and the `Slider` union, and `App.svelte` does import `DemoGameID` from it, so the same file mixes both styles. The project review rules (SKILL.md line 15, D12) ask for "no hand-written duplicates in the front end": if the back end renames a slider or an action, `svelte-check` stays green and the button silently loses its label or the movement points line disappears. The `Phase` comparison is caught by the type checker today only because `Phase` is a union; `ActionType` is a plain `string` (`engine.ts:22`), so a misspelled action literal is never caught.
+- **Proposed change:** import and compare the generated constants (`ActionShiftSlider`, `ActionMove`, `PhaseMovement`), and type the slider map as `Record<Slider, string>` keyed by `SliderSpeedSneak` etc., so a new or renamed slider fails `svelte-check`.
+- **Benefit:** the contract D12 promises holds in the components too; renames on the Go side surface as type errors in the same pull request.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P2
+
+### FE-02 - The error path and the "one request at a time" guarantee are tested nowhere
+
+- **Category:** test gap, error handling gap
+- **Locations:** `frontend/src/api.ts:21-31`, `frontend/src/App.svelte:11-13`, `frontend/src/App.svelte:22-31`, `frontend/src/App.svelte:34-36`
+- **Evidence:** `requestView` turns a non-200 answer into `Could not <what> (HTTP <status>)`, and `App.svelte` shows it in a `role="alert"` paragraph and re-enables the Actions in `finally`. There is no `api.test.ts`, no component test of `App.svelte`, and no e2e spec that makes the server fail: `grep` for `Could not` and `alert` finds nothing in `src/*.test.ts` or `e2e/`. The `pending` flag, which the comment on line 12 presents as the reason a late response can never overwrite a newer one, is only exercised indirectly (`ActionList.test.ts:26-35` checks the `disabled` prop, not that `App` sets it while a request is in flight). `fail(cause: Error)` also assumes every rejection is an `Error`; a rejection with any other value would render an empty alert. The error body the server sends is discarded (API-03).
+- **Proposed change:** add `api.test.ts` with a stubbed `fetch` (`vi.stubGlobal`) for the 200 path, a non-200 path (the message) and an id that needs `encodeURIComponent`; add one e2e spec that answers an Action with a 500 through `page.route` and checks the alert is shown, the last view stays on screen and the Actions are enabled again. Type the rejection as `unknown` and wrap non-`Error` values. Whether the server's message should reach the alert is the question of API-03.
+- **Benefit:** the only failure the player can see today is pinned; the concurrency guarantee of the screen gets a test of its own.
+- **Risk:** none; `page.route` keeps the e2e spec independent of the demo seed.
+- **Effort:** S
+- **Priority:** P2
+
+### FE-03 - "The name of this id" is looked up seven times, with the same fallback
+
+- **Category:** duplication
+- **Locations:** `frontend/src/App.svelte:41`, `frontend/src/App.svelte:65-66`, `frontend/src/App.svelte:73-74`, `frontend/src/App.svelte:79`, `frontend/src/Investigators.svelte:11`, `frontend/src/Investigators.svelte:18-19`, `frontend/src/Board.svelte:7`
+- **Evidence:** investigator names are found with `view.investigators.find((i) => i.id === ...)?.name ?? id` three times in `App.svelte` and once more in `Investigators.svelte`; area names with an identical `nameOf` in `Board.svelte` and `Investigators.svelte`, and with a third shape (an `areaNames` record built by `Object.fromEntries`) in `App.svelte` for `ActionList`. So components receive names in two ways: some get the whole `board` and look up themselves, others get a ready-made name or map.
+- **Proposed change:** derive two maps once in `App.svelte` (`$derived` `areaNames` and `investigatorNames`, or a small `names.ts` with `nameOf(list, id)`), and pass names, not lists to search, to the components that only need names (`ActionList`, `LastCheck`, `ChoicePrompt`, the location line of `Investigators`).
+- **Benefit:** one rule for "unknown id falls back to the id"; components take the narrowest props they need, which also shortens their test fixtures.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### FE-04 - Display labels for game terms are made four different ways
+
+- **Category:** consistency, hidden coupling
+- **Locations:** `frontend/src/LastCheck.svelte:6`, `frontend/src/Investigators.svelte:13-14`, `frontend/src/ActionList.svelte:16-20`, `frontend/src/ActionList.svelte:29`, `frontend/src/ChoicePrompt.svelte:11`, `frontend/src/Investigators.svelte:35`
+- **Evidence:** a skill's label is computed by capitalising its id in `LastCheck` (`will` -> `Will`) but written by hand in `Investigators` (`Speed ${s.speed}, Sneak ...`); slider labels come from a hand-written map; action labels are the wire `type` itself (ENG-12); money is formatted with a literal `$` in two components. A skill or slider whose label is not its capitalised id (e.g. a two-word one) would need changes in different places with different mechanisms.
+- **Proposed change:** one `labels.ts` with `skillLabel(Skill)`, `sliderLabel(Slider)`, `actionLabel(Action)` and `money(n)`, each backed by a record typed with the generated unions so a missing entry fails `svelte-check`. Question for the owner: should display names of skills and sliders live in the content files instead (D13), as area and investigator names already do?
+- **Benefit:** one place for UI copy, ready for the ENG-12 split between wire ids and labels.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### FE-05 - `Action` is one struct with optional fields, so the components guard against shapes that cannot happen
+
+- **Category:** primitive obsession, decision-review
+- **Locations:** `frontend/src/generated/engine.ts:22`, `frontend/src/generated/engine.ts:91-96`, `frontend/src/ActionList.svelte:24`, `frontend/src/ActionList.svelte:27`, `frontend/src/api.ts:17`
+- **Evidence:** the generated `Action` has `type: string` and optional `slider`, `direction` and `to`, because the Go `Action` is one struct for every kind (ENG-12). `labelOf` therefore writes `sliderNames[action.slider ?? ''] ?? action.slider` and `areaNames[action.to ?? ''] ?? action.to`, and a `Shift slider` without a direction would render `Shift Speed/Sneak undefined`. TypeScript cannot narrow on `type`, so every new action kind adds another `if` with fallbacks instead of an exhaustive `switch`.
+- **Proposed change:** keep D12 (types generated from Go). On the front-end side, a hand-written discriminated union would break the "no hand-written duplicates" rule, so the change belongs to the Go side: if ENG-12 gathers the action types in one constant block, as `Phase` and `Slider` are, tygo (`enum_style: union`) should emit `ActionType` as a union the way it already does for those two, which lets `labelOf` switch exhaustively on `action.type`. The optional fields stay; the fallbacks go.
+- **Benefit:** the compiler lists the action kinds the UI does not label yet.
+- **Risk:** changing `ActionType` from `string` to a union touches every Go and TypeScript use of the literals.
+- **Effort:** M
+- **Priority:** P3
+
+### FE-06 - The generated contract also exports the engine's internal state, seed included
+
+- **Category:** leaky boundary
+- **Locations:** `frontend/src/generated/engine.ts:105-109`, `frontend/src/generated/engine.ts:126-130`, `frontend/src/generated/engine.ts:173-206`, `frontend/src/generated/engine.ts:221-260`, `backend/tygo.yaml:5-14`
+- **Evidence:** tygo generates every exported type of the engine package, so `engine.ts` exports `Game` (with `seed` and `rolls`), `InvestigatorState`, `SliderSettings`, `PendingCheck`, `EncounterRecord` and `CheckResult`. No front-end file imports them (the imports are `Action`, `PlayerView`, `InvestigatorView`, `CheckRecord`, `Choice`, `DemoGameID`), and `PlayerView`'s own doc comment says it "leaves out what they must not see, such as the seed". Nothing stops a component from typing a prop as `Game`, which would compile and then receive `undefined` fields at run time. `exclude_files` cannot help today because `state.go` mixes wire types (`Phase`, `Choice`) with internal ones.
+- **Proposed change:** add an ESLint `no-restricted-imports` rule that forbids the internal names from `./generated/engine` in `src/` (cheap, no Go change); alternatively, when ENG-11 regroups the engine files, keep the wire types (view, action, check record, choice) in files that tygo includes and exclude the rest. The tygo configuration itself is area 8.
+- **Benefit:** the front end can only depend on what the API actually sends.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### FE-07 - Test fixtures are cast where they could be typed
+
+- **Category:** test smell, consistency
+- **Locations:** `frontend/src/Investigators.test.ts:9-12`, `frontend/src/Investigators.test.ts:14`, `frontend/src/ChoicePrompt.test.ts:8-14`, `frontend/src/LastCheck.test.ts:8-14`, `frontend/src/LastCheck.test.ts:11`
+- **Evidence:** `board` is `[...] as Area[]`, `choice` is `{...} as Choice`, `passed` is `{...} as CheckRecord`, while `mandy` is annotated `: InvestigatorView`. Each cast object already has every field of its type (`Area` is `id`, `name`, `connections`), so the casts are not needed; they only switch off the check that a fixture still matches the generated contract after a Go change, which is the point of D12. `dice: '5 5 2 6 2'.split(' ').map(Number)` builds the dice from the same string the test then expects (`'Dice: 5 5 2 6 2'`) instead of writing the array `[5, 5, 2, 6, 2]`.
+- **Proposed change:** annotate the fixtures (`const choice: Choice = ...`, or `satisfies`) as `Investigators.test.ts` does for `mandy`, and write the dice as a literal array.
+- **Benefit:** a field renamed or added on the Go side breaks the fixtures at `svelte-check` time instead of leaving them silently stale.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### FE-08 - Three assertion idioms for "is on screen", and the same cleanup in every file
+
+- **Category:** test smell, consistency
+- **Locations:** `frontend/src/ChoicePrompt.test.ts:19-22`, `frontend/src/Investigators.test.ts:49-59`, `frontend/src/LastCheck.test.ts:19-22`, `frontend/src/ActionList.test.ts:33`, `frontend/src/ActionList.test.ts:47-48`, `frontend/src/ActionList.test.ts:63`, `frontend/src/ActionList.test.ts:6`, `frontend/src/ChoicePrompt.test.ts:6`, `frontend/src/Investigators.test.ts:7`, `frontend/src/LastCheck.test.ts:6`, `frontend/vite.config.ts:9`
+- **Evidence:** presence is asserted as `expect(screen.getByText(...)).toBeTruthy()` in three files and `.toBeDefined()` in `ActionList.test.ts`; both can never fail, since `getBy*` throws when nothing matches, so the `expect` only adds noise and suggests a check that is not there. Disabled state is read with `button.hasAttribute('disabled')`. Every file repeats `afterEach(cleanup)` because the vitest config has no setup file. `Investigators.test.ts` also leaves `Focus left` unasserted (only the e2e `upkeep.spec.ts` covers it).
+- **Proposed change:** add a `setupFiles` entry to the vitest config that registers `cleanup` and `@testing-library/jest-dom`'s matchers, then assert with `toBeInTheDocument()` and `toBeDisabled()` everywhere (or, without the extra dependency, call `screen.getBy...` bare and drop the `expect`). Add the `Focus left` line to the investigator card test.
+- **Benefit:** one idiom whose failure message says what was missing; less boilerplate per test file, which matters as later milestones add components.
+- **Risk:** one new dev dependency if jest-dom is chosen.
+- **Effort:** S
+- **Priority:** P3
+
+### FE-09 - Screen copy questions: "First player" twice, two Focus lines, and an h3 under the wrong h2
+
+- **Category:** unclear names, question for the owner
+- **Locations:** `frontend/src/Investigators.svelte:17-20`, `frontend/src/Investigators.svelte:25-28`, `frontend/src/Investigators.svelte:32-33`, `frontend/src/Board.svelte:14`, `frontend/src/App.svelte:38`
+- **Evidence:** the first player is named in a paragraph above the list and again inside their card; each card shows both `Focus: 2` and `Focus left: 2`, with nothing on screen saying which is the sheet value and which is what is left this Upkeep (the two sources of truth of ENG-08 reach the UI); the investigator cards use `h3` (as `milestone-b.md:34` decided) but there is no `h2 Investigators` above them, so in the document outline every card sits under the last area's `h2` from `Board.svelte`. The plan says the look will change later, so this is copy and structure, not styling.
+- **Proposed change:** question for the owner: keep one first-player marker, label the two focus lines (`Focus (sheet)` / `Focus left this Upkeep`) or show only one outside Upkeep, and add an `h2` heading for the investigators so the outline matches the screen. Each change would update the e2e texts that pin these strings.
+- **Benefit:** a screen reader and a new player read the same structure the sighted player sees; fewer duplicate strings to keep in step with the e2e specs.
+- **Risk:** e2e specs that match these texts must change in the same pull request.
+- **Effort:** S
+- **Priority:** P3
