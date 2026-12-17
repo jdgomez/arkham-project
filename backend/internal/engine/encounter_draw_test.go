@@ -233,7 +233,7 @@ func TestArkhamEncountersAdvancesByItselfAfterTheLastDraw(t *testing.T) {
 	if game.Phase != engine.PhaseArkhamEncounters {
 		t.Fatalf("phase after the first draw = %q, want %q", game.Phase, engine.PhaseArkhamEncounters)
 	}
-	if slices.Contains(engine.AvailableActions(loadContent(t), game), endPhase) {
+	if slices.Contains(actionsOf(t, game), endPhase) {
 		t.Errorf("End phase is offered in Arkham Encounters, want only the encounter")
 	}
 
@@ -242,7 +242,7 @@ func TestArkhamEncountersAdvancesByItselfAfterTheLastDraw(t *testing.T) {
 	if game.Phase != engine.PhaseOtherWorldEncounters {
 		t.Errorf("phase after the last draw = %q, want %q", game.Phase, engine.PhaseOtherWorldEncounters)
 	}
-	if got := engine.AvailableActions(loadContent(t), game); !slices.Equal(got, []engine.Action{endPhase}) {
+	if got := actionsOf(t, game); !slices.Equal(got, []engine.Action{endPhase}) {
 		t.Errorf("actions in Other World Encounters = %v, want only End phase", got)
 	}
 }

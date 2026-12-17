@@ -111,7 +111,7 @@ func TestAvailableActions(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := engine.AvailableActions(loadContent(t), test.game)
+			got := actionsOf(t, test.game)
 
 			if !slices.Equal(got, test.want) {
 				t.Errorf("available actions = %+v, want %+v", got, test.want)

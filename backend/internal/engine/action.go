@@ -89,32 +89,35 @@ var phaseOrder = []Phase{
 }
 
 // AvailableActions lists what the player can do in the game.
-func AvailableActions(loaded content.Content, game Game) []Action {
+// It fails if the game does not hold the investigators it refers to.
+func AvailableActions(loaded content.Content, game Game) ([]Action, error) {
 	if game.Pending != nil {
-		return pendingActions(loaded, game)
+		return pendingActions(loaded, game), nil
 	}
 	if game.Choice != nil {
 		return choiceActions(game)
 	}
 	if game.Phase == PhaseUpkeep && game.Active != "" {
-		return upkeepActions(game)
+		return upkeepActions(game), nil
 	}
 	if game.Phase == PhaseMovement && game.Active != "" {
-		return movementActions(loaded, game)
+		return movementActions(loaded, game), nil
 	}
 	if game.Phase == PhaseArkhamEncounters {
-		// Apply cannot report an error from here: a game that cannot name its
-		// next investigator offers only End phase.
 		if _, ok, err := nextToEncounter(loaded, game); err == nil && ok {
-			return []Action{{Type: ActionEncounter}}
+			return []Action{{Type: ActionEncounter}}, nil
 		}
 	}
-	return []Action{{Type: ActionEndPhase}}
+	return []Action{{Type: ActionEndPhase}}, nil
 }
 
 // Apply returns the game after the Action. The given game is not changed.
 func Apply(loaded content.Content, game Game, action Action) (Game, error) {
-	if !slices.Contains(AvailableActions(loaded, game), action) {
+	available, err := AvailableActions(loaded, game)
+	if err != nil {
+		return game, err
+	}
+	if !slices.Contains(available, action) {
 		return game, ErrActionNotAvailable
 	}
 	// The view carries the events since the player's last Action, so each

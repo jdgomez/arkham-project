@@ -121,7 +121,7 @@ func TestSlidersDoNotMovePastTheirEnds(t *testing.T) {
 			game := demoGame(t)
 			game.Investigators[0].Sliders = test.position
 
-			got := engine.AvailableActions(loadContent(t), game)
+			got := actionsOf(t, game)
 
 			for _, action := range test.absent {
 				if slices.Contains(got, action) {

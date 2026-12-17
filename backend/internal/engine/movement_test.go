@@ -86,7 +86,7 @@ func TestMovementActions(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			game := intoMovement(t, test.actions...)
 
-			got := engine.AvailableActions(loadContent(t), game)
+			got := actionsOf(t, game)
 
 			if !slices.Equal(got, test.want) {
 				t.Errorf("available actions = %+v, want %+v", got, test.want)
@@ -100,7 +100,7 @@ func TestMovementActions(t *testing.T) {
 func TestMovementActionsAtSpeedOne(t *testing.T) {
 	game := intoMovementWithoutShifting(t)
 	want := []engine.Action{move("miskatonic-u-streets"), endMovement}
-	if got := engine.AvailableActions(loadContent(t), game); !slices.Equal(got, want) {
+	if got := actionsOf(t, game); !slices.Equal(got, want) {
 		t.Fatalf("available actions = %+v, want %+v", got, want)
 	}
 	after, err := engine.Apply(loadContent(t), game, move("miskatonic-u-streets"))
@@ -108,7 +108,7 @@ func TestMovementActionsAtSpeedOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	want = []engine.Action{endMovement}
-	if got := engine.AvailableActions(loadContent(t), after); !slices.Equal(got, want) {
+	if got := actionsOf(t, after); !slices.Equal(got, want) {
 		t.Errorf("available actions after one move = %+v, want %+v", got, want)
 	}
 }
