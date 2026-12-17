@@ -30,14 +30,14 @@ type Game struct {
 	Events        []string            `json:"events"`
 	// LastCheck is the last skill check rolled; it stays until the next check replaces it.
 	LastCheck *CheckRecord `json:"lastCheck"`
+	// Pending is the failed check the player may still spend clues on or use an ability on.
+	Pending *PendingCheck `json:"pending"`
 	// Rolls counts the dice rolled so far, so the seed gives each die its face.
 	Rolls int `json:"rolls"`
 	// Decks holds the cards of each district's encounter deck, top card first.
 	Decks map[string][]string `json:"decks"`
 	// Encounters is every encounter resolved so far, in order.
 	Encounters []EncounterRecord `json:"encounters"`
-	// Pending is a skill check waiting for the player to use an ability or keep the roll.
-	Pending *PendingCheck `json:"pendingCheck"`
 }
 
 // EncounterRecord says which card an investigator drew in an encounter.

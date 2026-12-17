@@ -71,6 +71,7 @@ func failedCheckOf(t *testing.T, id string, faces []int) engine.Game {
 		position = 3
 	}
 	setLoreLuck(&game, id, position)
+	setClues(&game, id, 0)
 	got, err := engine.BeginEffects(loadContent(t), &fixedDice{faces: faces}, game, id, []content.Effect{loreCheck(-1, 1)})
 	if err != nil {
 		t.Fatalf("BeginEffects returned error: %v", err)
@@ -117,8 +118,8 @@ func TestUsingMandysAbilityRerollsTheFailedDiceAndSpendsTheUse(t *testing.T) {
 		wantClues int
 		wantSan   int
 	}{
-		{"the re-roll passes, so the success branch applies", "mandy-thompson", []int{4, 2}, []int{6, 3}, []int{6, 3}, 5, 5},
-		{"the re-roll fails too, so the failure branch applies", "mandy-thompson", []int{4, 2}, []int{1, 3}, []int{1, 3}, 4, 4},
+		{"the re-roll passes, so the success branch applies", "mandy-thompson", []int{4, 2}, []int{6, 3}, []int{6, 3}, 1, 5},
+		{"the re-roll fails too, so the failure branch applies", "mandy-thompson", []int{4, 2}, []int{1, 3}, []int{1, 3}, 0, 4},
 		{"Mandy re-rolls Michael's check", "michael-mcglen", []int{4, 2}, []int{5, 5}, []int{5, 5}, 1, 3},
 	}
 	for _, test := range tests {
@@ -298,6 +299,7 @@ func TestOnTheDemoSeedMandyRerollsMichaelsFailedCheck(t *testing.T) {
 func TestTheAbilityIsNotOfferedWhenEveryDieSucceeded(t *testing.T) {
 	game := demoGame(t)
 	setLoreLuck(&game, "mandy-thompson", 2)
+	setClues(&game, "mandy-thompson", 0)
 
 	got, err := engine.BeginEffects(loadContent(t), &fixedDice{faces: []int{6}}, game, "mandy-thompson", []content.Effect{loreCheck(-2, 2)})
 	if err != nil {
@@ -313,5 +315,33 @@ func TestTheAbilityIsNotOfferedWhenEveryDieSucceeded(t *testing.T) {
 	}
 	if !errors.Is(useErr, engine.ErrActionNotAvailable) {
 		t.Errorf("use ability error = %v, want ErrActionNotAvailable", useErr)
+	}
+}
+
+// An investigator with clues and an ability can do both on one failed check:
+// after the re-roll fails too, the clues can still be spent, and the use of the
+// ability is gone.
+func TestAFailedCheckOffersCluesAndTheAbilityTogether(t *testing.T) {
+	game := demoGame(t)
+	setLoreLuck(&game, "mandy-thompson", 2)
+	setClues(&game, "mandy-thompson", 1)
+	waiting, err := engine.BeginEffects(loadContent(t), &fixedDice{faces: []int{4, 2}}, game, "mandy-thompson", []content.Effect{loreCheck(-1, 1)})
+	if err != nil {
+		t.Fatalf("BeginEffects returned error: %v", err)
+	}
+	if want := []engine.Action{spendClue, stopSpending, useAbility, keepRoll}; !reflect.DeepEqual(actionsOf(t, waiting), want) {
+		t.Fatalf("actions = %v, want %v", actionsOf(t, waiting), want)
+	}
+
+	got, err := engine.ResumeCheck(loadContent(t), &fixedDice{faces: []int{1, 3}}, waiting, true)
+	if err != nil {
+		t.Fatalf("ResumeCheck returned error: %v", err)
+	}
+
+	if want := []engine.Action{spendClue, stopSpending}; !reflect.DeepEqual(actionsOf(t, got), want) {
+		t.Errorf("after the failed re-roll: actions = %v, want %v", actionsOf(t, got), want)
+	}
+	if want := []int{1, 3}; !slices.Equal(got.LastCheck.Dice, want) {
+		t.Errorf("dice = %v, want %v", got.LastCheck.Dice, want)
 	}
 }

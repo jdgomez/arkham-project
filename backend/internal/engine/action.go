@@ -31,6 +31,13 @@ const ActionEndMovement ActionType = "End movement"
 // Encounter during Arkham Encounters.
 const ActionEncounter ActionType = "Draw encounter"
 
+// ActionSpendClue spends one clue of the investigator whose check just failed
+// to roll one more die.
+const ActionSpendClue ActionType = "Spend clue"
+
+// ActionStopSpending keeps the dice rolled so far and resolves the check.
+const ActionStopSpending ActionType = "Stop spending clues"
+
 // Slider names a slider pair of an investigator sheet.
 type Slider string
 
@@ -77,7 +84,7 @@ var phaseOrder = []Phase{
 // AvailableActions lists what the player can do in the game.
 func AvailableActions(loaded content.Content, game Game) []Action {
 	if game.Pending != nil {
-		return []Action{{Type: ActionUseAbility}, {Type: ActionKeepRoll}}
+		return pendingActions(loaded, game)
 	}
 	if game.Phase == PhaseUpkeep && game.Active != "" {
 		return upkeepActions(game)
@@ -112,6 +119,10 @@ func Apply(loaded content.Content, game Game, action Action) (Game, error) {
 		return drawEncounterOf(loaded, game)
 	case ActionUseAbility, ActionKeepRoll:
 		return resumeCheckOf(loaded, game, action.Type == ActionUseAbility)
+	case ActionSpendClue:
+		return spendClueOf(loaded, game, SpendClue)
+	case ActionStopSpending:
+		return spendClueOf(loaded, game, StopSpending)
 	case ActionDone:
 		return finishUpkeepOf(game), nil
 	default:
@@ -139,4 +150,17 @@ func endPhase(game Game) (Game, error) {
 		game = beginUpkeep(game)
 	}
 	return game, nil
+}
+
+// pendingActions lists what the player can do about the check that waits: spend
+// clues or stop, and use an ability on the failed dice or keep the roll.
+func pendingActions(loaded content.Content, game Game) []Action {
+	var actions []Action
+	if cluesLeft(game) {
+		actions = append(actions, Action{Type: ActionSpendClue}, Action{Type: ActionStopSpending})
+	}
+	if game.Pending.Abilities && canReroll(loaded, game) {
+		actions = append(actions, Action{Type: ActionUseAbility}, Action{Type: ActionKeepRoll})
+	}
+	return actions
 }

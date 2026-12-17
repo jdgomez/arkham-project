@@ -12,15 +12,6 @@ export const ActionUseAbility: ActionType = "Use ability";
  * ActionKeepRoll resolves the check that waits with the dice as they are.
  */
 export const ActionKeepRoll: ActionType = "Keep roll";
-/**
- * PendingCheck is a failed skill check that waits for the player to use an
- * ability on it or keep the roll. The roll itself is Game.LastCheck.
- */
-export interface PendingCheck {
-  investigator: string;
-  effect: any /* content.Effect */;
-  rest: any /* content.Effect */[];
-}
 
 //////////
 // source: action.go
@@ -56,6 +47,15 @@ export const ActionEndMovement: ActionType = "End movement";
  * Encounter during Arkham Encounters.
  */
 export const ActionEncounter: ActionType = "Draw encounter";
+/**
+ * ActionSpendClue spends one clue of the investigator whose check just failed
+ * to roll one more die.
+ */
+export const ActionSpendClue: ActionType = "Spend clue";
+/**
+ * ActionStopSpending keeps the dice rolled so far and resolves the check.
+ */
+export const ActionStopSpending: ActionType = "Stop spending clues";
 /**
  * Slider names a slider pair of an investigator sheet.
  */
@@ -109,6 +109,16 @@ export interface CheckRecord {
   successes: number /* int */;
   passed: boolean;
 }
+/**
+ * PendingCheck is a failed check waiting for the investigator to spend clues
+ * or stop, and, with Abilities, for the player to use an ability on its failed
+ * dice or keep the roll. Rest holds the effects still to apply after the check.
+ */
+export interface PendingCheck {
+  check: any /* content.Effect */;
+  rest: any /* content.Effect */[];
+  abilities: boolean;
+}
 
 //////////
 // source: encounter_draw.go
@@ -161,6 +171,10 @@ export interface Game {
    */
   lastCheck?: CheckRecord;
   /**
+   * Pending is the failed check the player may still spend clues on or use an ability on.
+   */
+  pending?: PendingCheck;
+  /**
    * Rolls counts the dice rolled so far, so the seed gives each die its face.
    */
   rolls: number /* int */;
@@ -172,10 +186,6 @@ export interface Game {
    * Encounters is every encounter resolved so far, in order.
    */
   encounters: EncounterRecord[];
-  /**
-   * Pending is a skill check waiting for the player to use an ability or keep the roll.
-   */
-  pendingCheck?: PendingCheck;
 }
 /**
  * EncounterRecord says which card an investigator drew in an encounter.

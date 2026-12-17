@@ -18,14 +18,6 @@ const ActionKeepRoll ActionType = "Keep roll"
 // investigator whose ability has the rule AbilityReduceStaminaLoss.
 const staminaLossReduction = 1
 
-// PendingCheck is a failed skill check that waits for the player to use an
-// ability on it or keep the roll. The roll itself is Game.LastCheck.
-type PendingCheck struct {
-	Investigator string           `json:"investigator"`
-	Effect       content.Effect   `json:"effect"`
-	Rest         []content.Effect `json:"rest"`
-}
-
 // RerollFailed rolls again every die of the result that did not succeed, keeping
 // the successes where they are, and judges the check against required.
 //
@@ -49,41 +41,47 @@ func RerollFailed(dice Dice, result CheckResult, required int) CheckResult {
 // check that an investigator's ability can re-roll stops there, as the game's
 // Pending check, until the player uses the ability or keeps the roll.
 func BeginEffects(loaded content.Content, dice Dice, game Game, id string, effects []content.Effect) (Game, error) {
-	return applyEffects(loaded, dice, game, id, effects, true)
+	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
+	if index < 0 {
+		return game, fmt.Errorf("applying effects: %q: %w", id, ErrUnknownInvestigator)
+	}
+	sheet, ok := loaded.Investigator(id)
+	if !ok {
+		return game, fmt.Errorf("applying effects: investigator %q does not exist in the content", id)
+	}
+	game.Investigators = slices.Clone(game.Investigators)
+	game.Events = slices.Clone(game.Events)
+	return applyQueue(loaded, dice, game, index, sheet, effects, true)
 }
 
 // ResumeCheck settles the check that waits: with useAbility the failed dice are
 // re-rolled with the ability of the first investigator who can use it and the
-// use is spent for the turn. The branch the dice decide and the effects after
-// the check are then applied.
+// use is spent for the turn. If the check still fails and the investigator has
+// clues, it keeps waiting for them; otherwise the branch the dice decide and the
+// effects after the check are applied.
 func ResumeCheck(loaded content.Content, dice Dice, game Game, useAbility bool) (Game, error) {
-	pending := game.Pending
-	if pending == nil {
+	_, index, sheet, err := pendingOf(loaded, game)
+	if err != nil {
 		return game, ErrActionNotAvailable
 	}
-	game.Pending = nil
+	if !useAbility {
+		return resolvePending(loaded, dice, game, index, sheet)
+	}
+	rerollerAt, ok := rerollerIndex(loaded, game)
+	if !ok {
+		return game, ErrActionNotAvailable
+	}
 	record := *game.LastCheck
-	if useAbility {
-		index, ok := rerollerIndex(loaded, game)
-		if !ok {
-			return game, ErrActionNotAvailable
-		}
-		result := RerollFailed(dice, CheckResult{Dice: record.Dice, Successes: record.Successes}, pending.Effect.Required)
-		record.Dice, record.Successes, record.Passed = result.Dice, result.Successes, result.Passed
-		game.LastCheck = &record
-		game.Investigators = slices.Clone(game.Investigators)
-		game.Investigators[index].AbilityUsedTurn = game.Turn
-		game.Events = append(slices.Clone(game.Events), fmt.Sprintf("%s: re-rolls the failed dice", investigatorName(loaded, game.Investigators[index].ID)))
+	result := RerollFailed(dice, CheckResult{Dice: record.Dice, Successes: record.Successes}, game.Pending.Check.Required)
+	record.Dice, record.Successes, record.Passed = result.Dice, result.Successes, result.Passed
+	game.LastCheck = &record
+	game.Investigators = slices.Clone(game.Investigators)
+	game.Investigators[rerollerAt].AbilityUsedTurn = game.Turn
+	game.Events = append(slices.Clone(game.Events), fmt.Sprintf("%s: re-rolls the failed dice", investigatorName(loaded, game.Investigators[rerollerAt].ID)))
+	if !record.Passed && cluesLeft(game) {
+		return game, nil
 	}
-	branch := pending.Effect.OnFailure
-	if record.Passed {
-		branch = pending.Effect.OnSuccess
-	}
-	game, err := applyEffects(loaded, dice, game, pending.Investigator, branch, false)
-	if err != nil {
-		return game, err
-	}
-	return applyEffects(loaded, dice, game, pending.Investigator, pending.Rest, true)
+	return resolvePending(loaded, dice, game, index, sheet)
 }
 
 // rerollerIndex finds the first investigator whose ability re-rolls failed dice

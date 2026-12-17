@@ -24,12 +24,6 @@ func ApplyEffects(loaded content.Content, game Game, id string, effects []conten
 
 // ApplyEffectsWithDice is ApplyEffects with the dice a check effect rolls.
 func ApplyEffectsWithDice(loaded content.Content, dice Dice, game Game, id string, effects []content.Effect) (Game, error) {
-	return applyEffects(loaded, dice, game, id, effects, false)
-}
-
-// applyEffects applies the effects in order. With pausing, a failed check that
-// an ability can re-roll stops the effects and waits as the game's Pending check.
-func applyEffects(loaded content.Content, dice Dice, game Game, id string, effects []content.Effect, pausing bool) (Game, error) {
 	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == id })
 	if index < 0 {
 		return game, fmt.Errorf("applying effects: %q: %w", id, ErrUnknownInvestigator)
@@ -40,8 +34,18 @@ func applyEffects(loaded content.Content, dice Dice, game Game, id string, effec
 	}
 	game.Investigators = slices.Clone(game.Investigators)
 	game.Events = slices.Clone(game.Events)
-	state := &game.Investigators[index]
-	for i, effect := range effects {
+	return applyQueue(loaded, dice, game, index, sheet, effects, false)
+}
+
+// applyQueue applies the effects in order. A check puts its branch in front of
+// the effects still to apply; a failed check the investigator can spend clues
+// on stops the queue and waits in Game.Pending. With abilities, a failed check
+// that an ability can re-roll waits too.
+func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet content.Investigator, queue []content.Effect, abilities bool) (Game, error) {
+	for len(queue) > 0 {
+		effect := queue[0]
+		queue = queue[1:]
+		state := &game.Investigators[index]
 		switch effect.Type {
 		case content.EffectGain:
 			change(state, sheet, effect.Stat, effect.Amount)
@@ -50,39 +54,24 @@ func applyEffects(loaded content.Content, dice Dice, game Game, id string, effec
 		case content.EffectPending:
 			game.Events = append(game.Events, "effect not implemented yet: "+effect.Text)
 		case content.EffectCheck:
-			var paused bool
-			var err error
-			if game, paused, err = applyCheck(loaded, dice, game, index, effects[i:], pausing); err != nil || paused {
+			result, err := rollCheckEffect(dice, game, *state, sheet, effect)
+			if err != nil {
 				return game, err
 			}
-			state = &game.Investigators[index]
+			game.LastCheck = recordOf(state.ID, effect.Skill, result)
+			if waitsForPlayer(loaded, game, abilities) {
+				game.Pending = &PendingCheck{Check: effect, Rest: slices.Clone(queue), Abilities: abilities}
+				if abilities && canReroll(loaded, game) {
+					game.Events = append(game.Events, investigatorName(loaded, state.ID)+": check failed, the failed dice can be re-rolled")
+				}
+				return game, nil
+			}
+			queue = slices.Concat(branchOf(effect, result.Passed), queue)
 		default:
 			return game, fmt.Errorf("applying effects: unknown effect type %q", effect.Type)
 		}
 	}
 	return game, nil
-}
-
-// applyCheck rolls the first of the effects, a check, for the investigator at
-// index and applies its branch; with pausing, a failed check that an ability can
-// re-roll waits instead, with the effects after it, and paused is true.
-func applyCheck(loaded content.Content, dice Dice, game Game, index int, effects []content.Effect, pausing bool) (_ Game, paused bool, _ error) {
-	sheet, ok := loaded.Investigator(game.Investigators[index].ID)
-	if !ok {
-		return game, false, fmt.Errorf("applying effects: investigator %q does not exist in the content", game.Investigators[index].ID)
-	}
-	id, check := sheet.ID, effects[0]
-	game, err := rollCheck(dice, game, index, sheet, check)
-	if err != nil {
-		return game, false, err
-	}
-	if pausing && waitsForAbility(loaded, game) {
-		game.Pending = &PendingCheck{Investigator: id, Effect: check, Rest: slices.Clone(effects[1:])}
-		game.Events = append(game.Events, investigatorName(loaded, id)+": check failed, the failed dice can be re-rolled")
-		return game, true, nil
-	}
-	game, err = applyBranch(loaded, dice, game, id, check)
-	return game, false, err
 }
 
 // lossAfterAbility is the amount an investigator loses of a stat once their
@@ -94,6 +83,54 @@ func lossAfterAbility(sheet content.Investigator, effect content.Effect) int {
 		return max(effect.Amount-staminaLossReduction, 0)
 	}
 	return effect.Amount
+}
+
+// waitsForPlayer says whether the check just rolled failed and the player can
+// still do something about it: spend clues, or with abilities re-roll the
+// failed dice.
+func waitsForPlayer(loaded content.Content, game Game, abilities bool) bool {
+	if game.LastCheck.Passed {
+		return false
+	}
+	return cluesLeft(game) || (abilities && canReroll(loaded, game))
+}
+
+// cluesLeft says whether the investigator of the last check has a clue to spend.
+func cluesLeft(game Game) bool {
+	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == game.LastCheck.Investigator })
+	return index >= 0 && game.Investigators[index].Clues > 0
+}
+
+// canReroll says whether the last check has a die that did not succeed and an
+// ability that nobody has spent yet can re-roll it.
+func canReroll(loaded content.Content, game Game) bool {
+	if !slices.ContainsFunc(game.LastCheck.Dice, func(face int) bool { return face < successFace }) {
+		return false
+	}
+	_, ok := rerollerIndex(loaded, game)
+	return ok
+}
+
+func branchOf(check content.Effect, passed bool) []content.Effect {
+	if passed {
+		return check.OnSuccess
+	}
+	return check.OnFailure
+}
+
+func recordOf(id string, skill content.Skill, result CheckResult) *CheckRecord {
+	return &CheckRecord{Investigator: id, Skill: skill, Dice: result.Dice, Successes: result.Successes, Passed: result.Passed}
+}
+
+func rollCheckEffect(dice Dice, game Game, state InvestigatorState, sheet content.Investigator, effect content.Effect) (CheckResult, error) {
+	if dice == nil {
+		return CheckResult{}, errors.New("applying effects: a check needs dice")
+	}
+	skill, err := skillValue(sheet, state, effect.Skill)
+	if err != nil {
+		return CheckResult{}, fmt.Errorf("applying effects: %w", err)
+	}
+	return RollCheck(dice, skill, effect.Modifier, effect.Required), nil
 }
 
 // change adds delta to a value of the investigator, keeping it between 0 and
@@ -134,49 +171,4 @@ func skillValue(sheet content.Investigator, state InvestigatorState, skill conte
 	default:
 		return skills.Luck, nil
 	}
-}
-
-// rollCheck rolls the check for the investigator at index, whose sheet is
-// given, and records the roll as the game's last check.
-func rollCheck(dice Dice, game Game, index int, sheet content.Investigator, effect content.Effect) (Game, error) {
-	if dice == nil {
-		return game, errors.New("applying effects: a check needs dice")
-	}
-	state := game.Investigators[index]
-	skill, err := skillValue(sheet, state, effect.Skill)
-	if err != nil {
-		return game, fmt.Errorf("applying effects: %w", err)
-	}
-	result := RollCheck(dice, skill, effect.Modifier, effect.Required)
-	game.LastCheck = &CheckRecord{
-		Investigator: state.ID, Skill: effect.Skill,
-		Dice: result.Dice, Successes: result.Successes, Passed: result.Passed,
-	}
-	return game, nil
-}
-
-// applyBranch applies the branch of the check that the last roll decides.
-//
-// Rulebook: "Skill Checks" - the success or failure branch is applied to the
-// dice rolled.
-func applyBranch(loaded content.Content, dice Dice, game Game, id string, check content.Effect) (Game, error) {
-	branch := check.OnFailure
-	if game.LastCheck.Passed {
-		branch = check.OnSuccess
-	}
-	return applyEffects(loaded, dice, game, id, branch, false)
-}
-
-// waitsForAbility says whether the check just rolled failed with at least one
-// die that did not succeed, which an ability that nobody has spent yet can
-// re-roll.
-func waitsForAbility(loaded content.Content, game Game) bool {
-	if game.LastCheck == nil || game.LastCheck.Passed {
-		return false
-	}
-	if !slices.ContainsFunc(game.LastCheck.Dice, func(face int) bool { return face < successFace }) {
-		return false
-	}
-	_, ok := rerollerIndex(loaded, game)
-	return ok
 }
