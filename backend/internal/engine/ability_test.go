@@ -359,3 +359,27 @@ func TestAFailedCheckOffersCluesAndTheAbilityTogether(t *testing.T) {
 		t.Errorf("dice = %v, want %v", got.LastCheck.Dice, want)
 	}
 }
+
+// A skill check inside a branch of another check pauses like any other check:
+// the clues can be spent and the ability used on it.
+//
+// Rulebook: "Skill Checks" - clue tokens can be spent on any skill check.
+func TestACheckNestedInABranchPausesLikeAnyOtherCheck(t *testing.T) {
+	game := demoGame(t)
+	setLoreLuck(&game, "mandy-thompson", 2)
+	setClues(&game, "mandy-thompson", 1)
+	outer := loreCheck(-2, 1)
+	outer.OnSuccess = []content.Effect{loreCheck(-1, 1)}
+
+	got, err := engine.BeginEffects(loadContent(t), &fixedDice{faces: []int{6, 4, 2}}, game, "mandy-thompson", []content.Effect{outer})
+
+	if err != nil {
+		t.Fatalf("BeginEffects returned error: %v", err)
+	}
+	if want := []engine.Action{spendClue, stopSpending, useAbility, keepRoll}; !reflect.DeepEqual(actionsOf(t, got), want) {
+		t.Errorf("actions = %v, want %v", actionsOf(t, got), want)
+	}
+	if want := []int{4, 2}; got.LastCheck == nil || !slices.Equal(got.LastCheck.Dice, want) {
+		t.Errorf("last check = %+v, want the nested check with dice %v", got.LastCheck, want)
+	}
+}
