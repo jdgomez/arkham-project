@@ -54,14 +54,14 @@ func shiftSlider(game Game, action Action) Game {
 //
 // Rulebook: "Turn Sequence" - each phase is resolved investigator by
 // investigator, in player order starting with the first player.
-func finishUpkeepOf(game Game) Game {
+func finishUpkeepOf(loaded content.Content, game Game) (Game, error) {
 	next := nextInvestigator(game, game.Active)
 	if next == game.FirstPlayer {
 		game.Phase = PhaseMovement
-		return beginMovement(game)
+		return beginMovement(loaded, game)
 	}
 	game.Active = next
-	return game
+	return game, nil
 }
 
 // beginUpkeep gives everyone their full Focus back and makes the first player

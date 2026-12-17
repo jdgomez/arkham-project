@@ -115,17 +115,44 @@ func TestApplyingEffectsLeavesTheOtherInvestigatorsAlone(t *testing.T) {
 }
 
 func TestApplyingEffectsDoesNotChangeTheGivenGame(t *testing.T) {
-	game := demoGame(t)
-	before := stateOfInvestigator(t, game, "mandy-thompson")
-
-	_, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson",
-		[]content.Effect{{Type: content.EffectGain, Stat: content.StatClues, Amount: 1}})
-
-	if err != nil {
-		t.Fatalf("ApplyEffects returned error: %v", err)
+	tests := []struct {
+		name    string
+		before  func(*engine.InvestigatorState)
+		effects []content.Effect
+	}{
+		{"a gain", func(*engine.InvestigatorState) {},
+			[]content.Effect{{Type: content.EffectGain, Stat: content.StatClues, Amount: 1}}},
+		{"a pending effect, which adds an event", func(*engine.InvestigatorState) {},
+			[]content.Effect{{Type: content.EffectPending, Text: "Not done yet."}}},
+		{"a loss down to 0, which collapses and adds events",
+			func(s *engine.InvestigatorState) { s.Stamina = 1; s.Clues = 4 },
+			[]content.Effect{
+				{Type: content.EffectLose, Stat: content.StatStamina, Amount: 1},
+				{Type: content.EffectGain, Stat: content.StatMoney, Amount: 1},
+			}},
 	}
-	if after := stateOfInvestigator(t, game, "mandy-thompson"); !reflect.DeepEqual(after, before) {
-		t.Errorf("given game changed to %+v, want %+v", after, before)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := withInvestigator(t, demoGame(t), "mandy-thompson", test.before)
+			game.Events = []string{"earlier event"}
+			wantInvestigators := slices.Clone(game.Investigators)
+			wantEvents := slices.Clone(game.Events)
+
+			got, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson", test.effects)
+
+			if err != nil {
+				t.Fatalf("ApplyEffects returned error: %v", err)
+			}
+			if !reflect.DeepEqual(game.Investigators, wantInvestigators) {
+				t.Errorf("given investigators changed to %+v, want %+v", game.Investigators, wantInvestigators)
+			}
+			if !reflect.DeepEqual(game.Events, wantEvents) {
+				t.Errorf("given events changed to %q, want %q", game.Events, wantEvents)
+			}
+			if reflect.DeepEqual(got, game) {
+				t.Errorf("the effects changed nothing in the returned game either: %+v", got)
+			}
+		})
 	}
 }
 
@@ -288,6 +315,73 @@ func TestEffectEventsReportTheRealChange(t *testing.T) {
 			}
 			if !slices.Equal(got.Events, test.wantEvents) {
 				t.Errorf("events = %q, want %q", got.Events, test.wantEvents)
+			}
+		})
+	}
+}
+
+// Rulebook: "Knocked Unconscious" / "Driven Insane" - the investigator is moved
+// to St. Mary's Hospital / Arkham Asylum, so the encounter is over: no effect
+// left in the card entry is applied, and nobody collapses twice in one entry.
+// MVP adaptation: they stay where they are, but the encounter still ends.
+func TestCollapsingEndsTheEncounter(t *testing.T) {
+	lose := func(amount int) content.Effect {
+		return content.Effect{Type: content.EffectLose, Stat: content.StatStamina, Amount: amount}
+	}
+	gainMoney := content.Effect{Type: content.EffectGain, Stat: content.StatMoney, Amount: 1}
+	failedCheck := content.Effect{
+		Type: content.EffectCheck, Skill: content.SkillLore, Modifier: -1, Required: 1,
+		OnFailure: []content.Effect{lose(1), gainMoney},
+	}
+	tests := []struct {
+		name        string
+		clues       int
+		effects     []content.Effect
+		wantClues   int
+		wantMoney   int
+		wantEvents  []string
+		wantStamina int
+	}{
+		{"two losses in one entry collapse once", 4,
+			[]content.Effect{lose(1), lose(1)}, 2, 0,
+			[]string{"Mandy Thompson: lose 1 Stamina", "Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
+		{"a gain after the collapse is not applied", 0,
+			[]content.Effect{lose(1), gainMoney}, 0, 0,
+			[]string{"Mandy Thompson: lose 1 Stamina", "Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
+		{"a collapse inside a check branch skips the effects of the outer list", 0,
+			[]content.Effect{failedCheck, gainMoney}, 0, 0,
+			[]string{"Mandy Thompson: lose 1 Stamina", "Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
+		{"a choice waiting in the entry is dropped by the collapse", 0,
+			[]content.Effect{{Type: content.EffectChoice, Text: "Pay?", Cost: 1, OnAccept: []content.Effect{gainMoney}}, lose(1)}, 0, 0,
+			[]string{"Mandy Thompson: lose 1 Stamina", "Mandy Thompson: knocked unconscious", "Mandy Thompson: the rest of the encounter is skipped"}, 1},
+		{"a collapse with nothing left to apply reports no skip", 4,
+			[]content.Effect{lose(1)}, 2, 0,
+			[]string{"Mandy Thompson: lose 1 Stamina", "Mandy Thompson: knocked unconscious"}, 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			game := withInvestigator(t, demoGame(t), "mandy-thompson", func(s *engine.InvestigatorState) {
+				s.Stamina = 1
+				s.Clues = test.clues
+				s.Money = 0
+			})
+			dice := &fixedDice{faces: []int{1, 1, 1, 1, 1, 1, 1, 1, 1, 1}}
+
+			got, err := engine.ApplyEffectsWithDice(loadContent(t), dice, game, "mandy-thompson", test.effects)
+
+			if err != nil {
+				t.Fatalf("ApplyEffectsWithDice returned error: %v", err)
+			}
+			state := stateOfInvestigator(t, got, "mandy-thompson")
+			if state.Stamina != test.wantStamina || state.Clues != test.wantClues || state.Money != test.wantMoney {
+				t.Errorf("Stamina, Clues, Money = %d, %d, %d; want %d, %d, %d",
+					state.Stamina, state.Clues, state.Money, test.wantStamina, test.wantClues, test.wantMoney)
+			}
+			if !reflect.DeepEqual(got.Events, test.wantEvents) {
+				t.Errorf("events = %q, want %q", got.Events, test.wantEvents)
+			}
+			if got.Choice != nil {
+				t.Errorf("choice = %+v, want none after the encounter ended", got.Choice)
 			}
 		})
 	}

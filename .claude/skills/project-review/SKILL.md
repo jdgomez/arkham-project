@@ -1,6 +1,6 @@
 ---
 name: project-review
-description: arkham-project review rules - what tdd-reviewer checks on every pull request of this project, beyond what its linters catch. Built from the decision record (docs/architecture.md, D1-D19).
+description: arkham-project review rules - what tdd-reviewer checks on every pull request of this project, beyond what its linters catch. Built from the decision record (docs/architecture.md, D1-D21).
 ---
 
 # arkham-project review rules
@@ -23,6 +23,10 @@ Check the change against each rule. Report only what you can point at (file and 
 - **Go the readable way (D4).** Small interfaces defined in the package that uses them, not next to the implementation; composition, not type hierarchies; one responsibility per package; no abstraction layer without a second real use or a test that needs it.
 - **Everything official is in English (SESSION0).** Code, comments, docs, commit messages and the pull request title and body. A pull request written in another language is a finding.
 - **No line-by-line comments (D4).** Comments explain why or cite a rule; names explain what.
+
+## Game rules
+
+- **Collapsing ends the encounter (D21).** Code that applies encounter effects stops applying the rest of the entry (later effects, outer lists, waiting branches and choices) as soon as an investigator is knocked unconscious or driven insane; a path that lets effects continue after a collapse is a finding.
 
 ## Tests
 

@@ -122,10 +122,10 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Class:** behavior
 - **Blocked by:** S5
 - **Acceptance criteria:**
-  - [ ] Given a failed check needing 1 success with dice 3, 2 and 2 clues, when the player spends 1 clue and rolls 6, then 1 success, the check passes and 1 clue is left (seam: randomness source, table)
-  - [ ] Given 0 clues after a roll, then no "spend clue" Action is available (seam: engine)
-  - [ ] Given a roll, when the player declines to spend clues, then the check resolves with the dice rolled so far (seam: engine)
-  - [ ] Given the app after a failed roll, when the player spends a clue, then they see the extra die and the new outcome (seam: E2E)
+  - [x] Given a failed check needing 1 success with dice 3, 2 and 2 clues, when the player spends 1 clue and rolls 6, then 1 success, the check passes and 1 clue is left (seam: randomness source, table)
+  - [x] Given 0 clues after a roll, then no "spend clue" Action is available (seam: engine)
+  - [x] Given a roll, when the player declines to spend clues, then the check resolves with the dice rolled so far (seam: engine)
+  - [x] Given the app after a failed roll, when the player spends a clue, then they see the extra die and the new outcome (seam: E2E)
 
 ### S7: The abilities of Mandy and Michael
 
@@ -133,10 +133,10 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Class:** behavior
 - **Blocked by:** S5
 - **Acceptance criteria:**
-  - [ ] Given a roll with failed dice and Mandy's ability available, then the player can use it as her sheet says, the failed dice are re-rolled and the use is spent for its period (seam: randomness source, table)
-  - [ ] Given Mandy's ability already spent, then it is not offered again until her sheet allows (seam: engine)
-  - [ ] Given a Stamina loss for Michael, when applied, then it is reduced as his sheet says (seam: engine, table)
-  - [ ] Given the app, when the player uses Mandy's re-roll, then they see the new dice and outcome (seam: E2E)
+  - [x] Given a roll with failed dice and Mandy's ability available, then the player can use it as her sheet says, the failed dice are re-rolled and the use is spent for its period (seam: randomness source, table)
+  - [x] Given Mandy's ability already spent, then it is not offered again until her sheet allows (seam: engine)
+  - [x] Given a Stamina loss for Michael, when applied, then it is reduced as his sheet says (seam: engine, table)
+  - [x] Given the app, when the player uses Mandy's re-roll, then they see the new dice and outcome (seam: E2E)
 
 ### S8: Choices, moving and Delayed in encounters
 
@@ -144,10 +144,10 @@ Rule tests state their dice explicitly ("rolls 5, 2, 6"), never rely on a seed t
 - **Class:** behavior
 - **Blocked by:** S3, S4
 - **Acceptance criteria:**
-  - [ ] Given an entry "you may pay $X to ...", then the player can accept or decline; accepting with less than $X is not offered (seam: engine)
-  - [ ] Given an entry that moves the investigator to another area, when resolved, then the investigator is in that area (seam: engine)
-  - [ ] Given an investigator made Delayed, when the next Movement reaches them, then they do not move, the view has "<name>: skipped (delayed)", and they are no longer Delayed afterwards (seam: engine)
-  - [ ] Given the app, when an encounter offers a choice, then the player sees the options and the result of their pick (seam: E2E)
+  - [x] Given an entry "you may pay $X to ...", then the player can accept or decline; accepting with less than $X is not offered (seam: engine)
+  - [x] Given an entry that moves the investigator to another area, when resolved, then the investigator is in that area (seam: engine)
+  - [x] Given an investigator made Delayed, when the next Movement reaches them, then they do not move, the view has "<name>: skipped (delayed)", and they are no longer Delayed afterwards (seam: engine)
+  - [x] Given the app, when an encounter offers a choice, then the player sees the options and the result of their pick (seam: E2E)
 
 ### S9: Knocked unconscious and driven insane
 

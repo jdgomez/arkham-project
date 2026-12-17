@@ -15,12 +15,13 @@ var drawEncounter = engine.Action{Type: engine.ActionEncounter}
 // Turn 1: Mandy and Michael stay in the library and the river docks, draw, and
 // the turn is played to its end. Turn 2 repeats it.
 func twoTurnsOfEncounters() []engine.Action {
-	turn := []engine.Action{endMovement, endMovement, drawEncounter, drawEncounter, endPhase, endPhase}
 	actions := []engine.Action{done, done}
-	actions = append(actions, turn...)
+	actions = append(actions, restOfTurn()...)
 	actions = append(actions, done, done)
-	return append(actions, turn...)
+	return append(actions, restOfTurnTwo()...)
 }
+
+var keepRoll = engine.Action{Type: engine.ActionKeepRoll}
 
 var endPhase = engine.Action{Type: engine.ActionEndPhase}
 
@@ -267,5 +268,36 @@ func TestTheDemoSeedRollsMichaelsRiverDocksCheckAsRecorded(t *testing.T) {
 	got := viewOf(t, game).LastCheck
 	if got == nil || !reflect.DeepEqual(*got, want) {
 		t.Errorf("last check = %+v, want %+v", got, want)
+	}
+}
+
+// Rulebook: "Driven Insane" - the encounter is over: the log announces only the
+// gains and losses that were applied. The Unvisited Isle card loses 1 Sanity
+// and then gains 1 Clue token.
+func TestTheLogDoesNotAnnounceEffectsTheCollapseSkips(t *testing.T) {
+	game := withInvestigator(t, demoGame(t), "mandy-thompson", func(s *engine.InvestigatorState) {
+		s.Sanity = 1
+		s.Clues = 0
+	})
+	effects := []content.Effect{
+		{Type: content.EffectLose, Stat: content.StatSanity, Amount: 1},
+		{Type: content.EffectGain, Stat: content.StatClues, Amount: 1},
+	}
+
+	got, err := engine.ApplyEffects(loadContent(t), game, "mandy-thompson", effects)
+
+	if err != nil {
+		t.Fatalf("ApplyEffects returned error: %v", err)
+	}
+	want := []string{
+		"Mandy Thompson: lose 1 Sanity",
+		"Mandy Thompson: driven insane",
+		"Mandy Thompson: the rest of the encounter is skipped",
+	}
+	if !reflect.DeepEqual(got.Events, want) {
+		t.Errorf("events = %q, want %q", got.Events, want)
+	}
+	if state := stateOfInvestigator(t, got, "mandy-thompson"); state.Clues != 0 {
+		t.Errorf("clues = %d, want 0: the gain was skipped", state.Clues)
 	}
 }

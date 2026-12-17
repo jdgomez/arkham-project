@@ -95,16 +95,33 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 	name := nameOf(loaded, state.ID)
 	game.Events = append(slices.Clone(game.Events), name+" draws: "+entry.Text)
 	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
-	game, err = ApplyEffectsWithDice(loaded, dice, game, state.ID, entry.Effects)
+	game, err = BeginEffects(loaded, dice, game, state.ID, entry.Effects)
 	if err != nil {
 		return game, err
 	}
 	game.Rolls = dice.rolled
+	if game.Choice != nil {
+		return game, nil
+	}
 	return advanceWhenNobodyEncounters(loaded, game)
 }
 
-// entryFor is the entry of the card for the location, or the zero entry when
-// the card has none.
+// resumeCheckOf settles the check that waits with the game's seeded dice and
+// goes on with the encounters.
+func resumeCheckOf(loaded content.Content, game Game, useAbility bool) (Game, error) {
+	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
+	game, err := ResumeCheck(loaded, dice, game, useAbility)
+	if err != nil {
+		return game, err
+	}
+	game.Rolls = dice.rolled
+	if game.Pending != nil {
+		return game, nil
+	}
+	return advanceWhenNobodyEncounters(loaded, game)
+}
+
+// entryFor is what the card says for the location of its district.
 func entryFor(loaded content.Content, district, cardID, location string) content.EncounterEntry {
 	for _, card := range loaded.Deck(district) {
 		if card.ID != cardID {
@@ -117,6 +134,22 @@ func entryFor(loaded content.Content, district, cardID, location string) content
 		}
 	}
 	return content.EncounterEntry{}
+}
+
+// spendClueOf runs a clue Action on the pending check with the game's seeded
+// dice; once the check is settled during Arkham Encounters, the phase goes on
+// if nobody is left to draw.
+func spendClueOf(loaded content.Content, game Game, step func(content.Content, Dice, Game) (Game, error)) (Game, error) {
+	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
+	game, err := step(loaded, dice, game)
+	if err != nil {
+		return game, err
+	}
+	game.Rolls = dice.rolled
+	if game.Pending != nil || game.Choice != nil || game.Phase != PhaseArkhamEncounters {
+		return game, nil
+	}
+	return advanceWhenNobodyEncounters(loaded, game)
 }
 
 // nameOf is the investigator's name, or their id when the content lacks them.
@@ -134,7 +167,7 @@ func nameOf(loaded content.Content, id string) string {
 // investigator; the next phase begins after the last one.
 func advanceWhenNobodyEncounters(loaded content.Content, game Game) (Game, error) {
 	_, ok, err := nextToEncounter(loaded, game)
-	if err != nil || ok {
+	if err != nil || ok || game.Pending != nil || game.Choice != nil {
 		return game, err
 	}
 	game.Phase = PhaseOtherWorldEncounters
