@@ -813,3 +813,75 @@ The front end keeps D15 and D17: a single screen with no router, components that
 - **Risk:** e2e specs that match these texts must change in the same pull request.
 - **Effort:** S
 - **Priority:** P3
+
+## Area 7 - frontend/e2e
+
+Scope: the Playwright config (`frontend/playwright.config.ts`), the server fixture (`frontend/e2e/fixtures.ts`) and the ten specs (14 tests). Findings use the `E2E-` prefix. The error path that no spec covers is FE-02 and is not repeated here.
+
+The suites follow D17: they run against the binary of `make build` (`Makefile:18-19`), each test gets its own server on a port the server picks itself, and locators go through roles and accessible names. The findings are about how the specs reach the state they test: every spec clicks its way there by hand from turn 1, in three different styles, on dice outcomes of the demo seed, and one spec's assertions cannot tell its event apart from nothing happening.
+
+### E2E-01 - Every spec scripts the turn by hand, in three styles
+
+- **Category:** duplication, test smell
+- **Locations:** `frontend/e2e/choice.spec.ts:6-25`, `frontend/e2e/encounter.spec.ts:7-10`, `frontend/e2e/encounter.spec.ts:33-36`, `frontend/e2e/encounter.spec.ts:57-73`, `frontend/e2e/end-phase.spec.ts:4-15`, `frontend/e2e/movement.spec.ts:7-9`, `frontend/e2e/spend-clues.spec.ts:46-50`, `frontend/e2e/unconscious.spec.ts:8-35`
+- **Evidence:** the sequence "Done, Done, End movement, End movement" opens every spec that leaves Upkeep, six files in all, some of them more than once. It is written as consecutive `page.getByRole('button', { name: 'Done' }).click()` lines (`encounter.spec.ts:7-10`, `spend-clues.spec.ts:46-49`), as a loop over an array of 13 button names (`encounter.spec.ts:57-73`), as a local `playTurnUntilMandyChoice` with a turn loop (`choice.spec.ts:6-25`), and as a local `click` closure plus a `turnHeading` helper (`unconscious.spec.ts:8-10`). Only the last style passes `exact: true` and checks the heading between phases, so the others can click a button of the wrong phase without noticing. `page.getByRole('region', { name: 'Mandy Thompson', exact: true })` is likewise spelled seven times across six specs.
+- **Proposed change:** add one helper module next to `fixtures.ts` (e.g. `e2e/play.ts`) with `click(page, name)` (exact names), `investigator(page, name)` and `playUntil(page, turn, phase)` that clicks through the phases and waits for each `Turn N - Phase` heading; rewrite the specs on it. Keep the step that a spec is about inline, so each test still reads as the player's path.
+- **Benefit:** one place to change when a button label or the phase order changes (ENG-12, FE-01); every spec gets the heading check the insanity spec already has.
+- **Risk:** low; the helper must stay a plain click sequence, not a second rule engine.
+- **Effort:** S
+- **Priority:** P2
+
+### E2E-02 - The specs are pinned to the dice of the demo seed, and one plays 11 turns to reach its state
+
+- **Category:** test smell, decision-review
+- **Locations:** `frontend/e2e/choice.spec.ts:4-5`, `frontend/e2e/encounter.spec.ts:43`, `frontend/e2e/encounter.spec.ts:56`, `frontend/e2e/encounter.spec.ts:76`, `frontend/e2e/unconscious.spec.ts:3-6`, `frontend/e2e/unconscious.spec.ts:12-30`, `frontend/e2e/spend-clues.spec.ts:6-8`
+- **Evidence:** expected values such as `'Dice: 5 5 2 6 2'`, "Mandy draws miskatonic-u-5 in turn 1 and miskatonic-u-3 (late fees) in turn 2" and "fails on turns 2, 9 and 11" are consequences of the demo seed and of how many dice were rolled before (D14: each die is `PCG(seed, dice rolled so far + 2000)`). Adding one check to any card drawn earlier shifts every later die, so several specs break at once for a change they are not about. The insanity spec plays ten full turns with branches per turn (`if (turn === 2) ...`, `if (turn === 9) ...`) and needs `test.setTimeout(120_000)`. `spend-clues.spec.ts` already shows the other way: it edits a copy of the content so the state it needs is reached in one turn.
+- **Proposed change:** prefer content overrides (as `spend-clues.spec.ts` does) for specs that need a given outcome, and, once D14 saved games exist, let a spec start the server from a saved game (seed + Action log) instead of clicking through turns. Question for the owner: is the demo seed meant to be a stable public fixture (then document it as such next to the seed), or free to change (then the specs should stop depending on its dice)?
+- **Benefit:** specs break only for the behavior they test; the slowest spec drops from minutes of clicks to one turn.
+- **Risk:** a saved-game start path is a new server option, which must not become a back door around the Action API.
+- **Effort:** M
+- **Priority:** P2
+
+### E2E-03 - The insanity spec cannot tell being driven insane from nothing happening
+
+- **Category:** test smell, missing guard case
+- **Locations:** `frontend/e2e/unconscious.spec.ts:5`, `frontend/e2e/unconscious.spec.ts:37-44`, `frontend/e2e/investigators.spec.ts:23`, `backend/internal/engine/encounter.go:226-239`
+- **Evidence:** the test is named "sees Michael driven insane, with his new values", but it asserts `Sanity: 1/3` before the roll is kept (line 38) and again after (line 43), and `Clues: 0`, which Michael has from the start (`investigators.spec.ts:23`); halving 0 clues is 0. Only the event text proves anything. `collapse` sets the stat to 1, halves the clues and keeps the investigator where they are, so none of the three effects is visible here. The file is named `unconscious.spec.ts`, but no spec covers "knocked unconscious".
+- **Proposed change:** rename the file to `insane.spec.ts`; reach the collapse with an investigator who has clues (a content override, see E2E-02) so the halving is visible, and assert the location did not change. Add an unconscious case if the milestone's player paths include it (D17).
+- **Benefit:** the spec fails if the collapse stops applying its values; the file name says what it tests.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P2
+
+### E2E-04 - The content copy of `spend-clues.spec.ts` is made at import time and can leak
+
+- **Category:** test smell
+- **Locations:** `frontend/e2e/spend-clues.spec.ts:9-40`
+- **Evidence:** `const contentCopy = contentWithALoreCheckAtTheLibrary()` runs when the module is loaded, in every worker that loads the file, including runs where its test is filtered out; `test.afterAll` (lines 38-40) only runs in a worker that ran a test of the file, so a filtered run leaves a temporary directory behind. The override is a text replace pinned to the exact YAML indentation (lines 14-28); the guard on line 29 makes it fail loudly, which is good, but the next spec that needs an override will copy the whole pattern.
+- **Proposed change:** turn the override into a worker-scoped fixture in `fixtures.ts` (create in setup, remove in teardown) that takes the edit as a function, so specs declare `test.use({ contentEdit: ... })` and the lifecycle lives in one place.
+- **Benefit:** no leaked directories; the second content override (E2E-02, E2E-03) costs a few lines.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### E2E-05 - Playwright runs with defaults: no `forbidOnly`, no trace on failure
+
+- **Category:** robustness
+- **Locations:** `frontend/playwright.config.ts:4-6`, `.github/workflows/ci.yml:23`, `.github/workflows/ci.yml:26-27`
+- **Evidence:** the config sets only `testDir`. A committed `test.only` makes CI run that one test and pass; a failure on CI leaves no trace or screenshot to look at, only the log, and the workflow uploads no artifact.
+- **Proposed change:** add `forbidOnly: !!process.env.CI` and `use: { trace: 'retain-on-failure' }`, and upload `frontend/test-results` on failure in `ci.yml`. Keep `retries` at 0 so a flaky spec stays visible.
+- **Benefit:** a stray `.only` cannot hide the rest of the suite; CI failures can be diagnosed without re-running locally.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P2
+
+### E2E-06 - Leftovers: a stale fixture comment, a one-element phase list and a spec subsumed by another
+
+- **Category:** stale comment, dead code
+- **Locations:** `frontend/e2e/fixtures.ts:14`, `frontend/e2e/end-phase.spec.ts:19-20`, `frontend/e2e/golden-trace.spec.ts:3-7`, `frontend/e2e/upkeep.spec.ts:19`
+- **Evidence:** the comment "Playwright requires the fixtures argument to be an object pattern, even when empty" sits on a fixture whose argument is not empty (`{ contentOverride }`). `end-phase.spec.ts` builds `const phases = ['Mythos']` and maps it into a list of headings, a structure left from when more phases ended by hand. `golden-trace.spec.ts` asserts only the `Turn 1 - Upkeep` heading, which `upkeep.spec.ts:19` also asserts.
+- **Proposed change:** delete the stale comment; write the two expected headings literally in `end-phase.spec.ts`. Question for the owner: keep `golden-trace.spec.ts` as the marker of the golden slice, or fold it into `upkeep.spec.ts`?
+- **Benefit:** less to read; comments match the code.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
