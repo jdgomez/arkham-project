@@ -123,7 +123,7 @@ func waitsForPlayer(loaded content.Content, game Game, abilities bool) bool {
 
 // cluesLeft says whether the investigator of the last check has a clue to spend.
 func cluesLeft(game Game) bool {
-	index := slices.IndexFunc(game.Investigators, func(s InvestigatorState) bool { return s.ID == game.LastCheck.Investigator })
+	index := indexOf(game, game.LastCheck.Investigator)
 	return index >= 0 && game.Investigators[index].Clues > 0
 }
 
