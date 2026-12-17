@@ -84,7 +84,11 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 // Rulebook: "Knocked Unconscious" and "Driven Insane" - the investigator is
 // moved to the hospital or asylum, so the encounter is over.
 func applyLoss(game *Game, state *InvestigatorState, sheet content.Investigator, effect content.Effect, effectsLeft bool) bool {
-	game.Events = appendChange(game.Events, sheet.Name, effect.Stat, change(state, sheet, effect.Stat, -lossAfterAbility(sheet, effect)))
+	loss := lossAfterAbility(sheet, effect)
+	if prevented := effect.Amount - loss; prevented > 0 {
+		game.Events = append(game.Events, fmt.Sprintf("%s: Tough prevents %d Stamina loss", sheet.Name, prevented))
+	}
+	game.Events = appendChange(game.Events, sheet.Name, effect.Stat, change(state, sheet, effect.Stat, -loss))
 	event := collapse(state, sheet, effect.Stat)
 	if event == "" {
 		return false
