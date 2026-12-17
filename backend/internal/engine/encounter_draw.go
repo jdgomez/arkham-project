@@ -97,6 +97,9 @@ func drawEncounterOf(loaded content.Content, game Game) (Game, error) {
 		return game, err
 	}
 	game.Rolls = dice.rolled
+	if game.Choice != nil {
+		return game, nil
+	}
 	return advanceWhenNobodyEncounters(loaded, game), nil
 }
 
@@ -154,7 +157,7 @@ func spendClueOf(loaded content.Content, game Game, step func(content.Content, D
 		return game, err
 	}
 	game.Rolls = dice.rolled
-	if game.Pending != nil || game.Phase != PhaseArkhamEncounters {
+	if game.Pending != nil || game.Choice != nil || game.Phase != PhaseArkhamEncounters {
 		return game, nil
 	}
 	return advanceWhenNobodyEncounters(loaded, game), nil
@@ -166,7 +169,7 @@ func spendClueOf(loaded content.Content, game Game, step func(content.Content, D
 // Rulebook: "Turn Sequence" - each phase is resolved investigator by
 // investigator; the next phase begins after the last one.
 func advanceWhenNobodyEncounters(loaded content.Content, game Game) Game {
-	if _, ok := nextToEncounter(loaded, game); ok || game.Pending != nil {
+	if _, ok := nextToEncounter(loaded, game); ok || game.Pending != nil || game.Choice != nil {
 		return game
 	}
 	game.Phase = PhaseOtherWorldEncounters

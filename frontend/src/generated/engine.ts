@@ -48,6 +48,15 @@ export const ActionEndMovement: ActionType = "End movement";
  */
 export const ActionEncounter: ActionType = "Draw encounter";
 /**
+ * ActionAccept takes up the choice an encounter offers; it costs what the
+ * choice says.
+ */
+export const ActionAccept: ActionType = "Accept";
+/**
+ * ActionDecline turns down the choice an encounter offers.
+ */
+export const ActionDecline: ActionType = "Decline";
+/**
  * ActionSpendClue spends one clue of the investigator whose check just failed
  * to roll one more die.
  */
@@ -179,6 +188,10 @@ export interface Game {
    */
   rolls: number /* int */;
   /**
+   * Choice is the choice an encounter offers the player, until they decide.
+   */
+  choice?: Choice;
+  /**
    * Decks holds the cards of each district's encounter deck, top card first.
    */
   decks: { [key: string]: string[]};
@@ -186,6 +199,17 @@ export interface Game {
    * Encounters is every encounter resolved so far, in order.
    */
   encounters: EncounterRecord[];
+}
+/**
+ * Choice is a choice an encounter offers an investigator: they may pay Cost
+ * money for the OnAccept effects, or decline and get the OnDecline ones.
+ */
+export interface Choice {
+  investigator: string;
+  text: string;
+  cost: number /* int */;
+  onAccept: any /* content.Effect */[];
+  onDecline: any /* content.Effect */[];
 }
 /**
  * EncounterRecord says which card an investigator drew in an encounter.
@@ -211,6 +235,10 @@ export interface InvestigatorState {
   focus: number /* int */;
   focusSpent: number /* int */;
   movesSpent: number /* int */;
+  /**
+   * Delayed investigators skip their next Movement.
+   */
+  delayed: boolean;
   /**
    * AbilityUsedTurn is the turn the investigator last used a once-per-turn
    * ability; 0 means never.
@@ -275,4 +303,5 @@ export interface PlayerView {
   availableActions: Action[];
   events: string[];
   lastCheck?: CheckRecord;
+  choice?: Choice;
 }

@@ -405,6 +405,12 @@ func TestEncounterEntriesCarryTheTextsAndEffectsOfThePhotos(t *testing.T) {
 		Type: content.EffectCheck, Skill: content.SkillWill, Modifier: 1, Required: 1,
 		OnFailure: []content.Effect{{Type: content.EffectPending, Text: docksText}},
 	}
+	// Pay $4 or go to the street.
+	libraryLateFees := content.Effect{
+		Type: content.EffectChoice, Cost: 4, OnAccept: []content.Effect{},
+		Text:      "You owe $4 in late fees for overdue borrowed books. Pay them or go to the street!",
+		OnDecline: []content.Effect{{Type: content.EffectMove, To: "miskatonic-u-streets"}},
+	}
 	tests := []struct {
 		card, location string
 		textHas        string
@@ -417,7 +423,7 @@ func TestEncounterEntriesCarryTheTextsAndEffectsOfThePhotos(t *testing.T) {
 		{"miskatonic-u-5", "library", "whispers terrible things", []content.Effect{lose(content.StatSanity, 1)}},
 		{"merchant-district-1", "river-docks", "arrested and taken to the Police Station", nil},
 		{"miskatonic-u-2", "library", "Abigail Foreman", nil},
-		{"miskatonic-u-3", "library", "late fees", nil},
+		{"miskatonic-u-3", "library", "late fees", []content.Effect{libraryLateFees}},
 	}
 	loaded := loadAll(t)
 	for _, test := range tests {
@@ -465,7 +471,7 @@ func TestThePendingEffectsOfTheContent(t *testing.T) {
 		"merchant-district-5/river-docks", "merchant-district-5/the-unnamable", "merchant-district-5/unvisited-isle",
 		"miskatonic-u-1/administration", "miskatonic-u-1/library", "miskatonic-u-1/science-building",
 		"miskatonic-u-2/administration", "miskatonic-u-2/library", "miskatonic-u-2/science-building",
-		"miskatonic-u-3/administration", "miskatonic-u-3/library", "miskatonic-u-3/science-building",
+		"miskatonic-u-3/administration", "miskatonic-u-3/science-building",
 		"miskatonic-u-4/library", "miskatonic-u-4/science-building",
 		"miskatonic-u-5/administration", "miskatonic-u-5/science-building",
 	}

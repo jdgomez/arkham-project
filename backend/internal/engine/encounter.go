@@ -59,14 +59,14 @@ func applyQueue(loaded content.Content, dice Dice, game Game, index int, sheet c
 				return game, err
 			}
 			game.LastCheck = recordOf(state.ID, effect.Skill, result)
-			if waitsForPlayer(loaded, game, abilities) {
-				game.Pending = &PendingCheck{Check: effect, Rest: slices.Clone(queue), Abilities: abilities}
-				if abilities && canReroll(loaded, game) {
-					game.Events = append(game.Events, investigatorName(loaded, state.ID)+": check failed, the failed dice can be re-rolled")
-				}
+			if holdCheck(loaded, &game, effect, queue, abilities) {
 				return game, nil
 			}
 			queue = slices.Concat(branchOf(effect, result.Passed), queue)
+		case content.EffectChoice, content.EffectMove, content.EffectDelay:
+			if err := applyPlacement(loaded, &game, index, effect); err != nil {
+				return game, err
+			}
 		default:
 			return game, fmt.Errorf("applying effects: unknown effect type %q", effect.Type)
 		}
@@ -174,4 +174,78 @@ func skillValue(sheet content.Investigator, state InvestigatorState, skill conte
 	default:
 		return skills.Luck, nil
 	}
+}
+
+// choiceActions lists what the player can do about the pending choice: decline
+// it, or accept it when the investigator can pay its cost.
+func choiceActions(game Game) []Action {
+	actions := []Action{}
+	if state, ok := stateOf(game, game.Choice.Investigator); ok && state.Money >= game.Choice.Cost {
+		actions = append(actions, Action{Type: ActionAccept})
+	}
+	return append(actions, Action{Type: ActionDecline})
+}
+
+// resolveChoice settles the pending choice: accepting pays its cost and applies
+// the OnAccept effects, declining applies the OnDecline ones. The Action must be
+// available.
+//
+// Rulebook: "Arkham Encounters" - when a card lets you pay for an outcome, you
+// may decline; you cannot pay more money than you have.
+func resolveChoice(loaded content.Content, game Game, action Action) (Game, error) {
+	original := game
+	choice := *game.Choice
+	game.Choice = nil
+	effects := choice.OnDecline
+	if action.Type == ActionAccept {
+		effects = append([]content.Effect{{Type: content.EffectLose, Stat: content.StatMoney, Amount: choice.Cost}}, choice.OnAccept...)
+	}
+	dice := &seededDice{seed: game.Seed, rolled: game.Rolls}
+	game, err := BeginEffects(loaded, dice, game, choice.Investigator, effects)
+	if err != nil {
+		return original, err
+	}
+	game.Rolls = dice.rolled
+	if game.Phase == PhaseArkhamEncounters && game.Pending == nil && game.Choice == nil {
+		game = advanceWhenNobodyEncounters(loaded, game)
+	}
+	return game, nil
+}
+
+// moveTo puts the investigator in the area, which must exist in the content.
+func moveTo(loaded content.Content, state *InvestigatorState, area string) error {
+	if !slices.ContainsFunc(loaded.Areas(), func(a content.Area) bool { return a.ID == area }) {
+		return fmt.Errorf("applying effects: move to %q, which is not an area", area)
+	}
+	state.Location = area
+	return nil
+}
+
+// applyPlacement applies an effect that changes where the investigator is, when
+// they move, or what the encounter asks of them: a choice, a move or a delay.
+func applyPlacement(loaded content.Content, game *Game, index int, effect content.Effect) error {
+	state := &game.Investigators[index]
+	switch effect.Type {
+	case content.EffectChoice:
+		game.Choice = &Choice{Investigator: state.ID, Text: effect.Text, Cost: effect.Cost, OnAccept: effect.OnAccept, OnDecline: effect.OnDecline}
+	case content.EffectMove:
+		return moveTo(loaded, state, effect.To)
+	case content.EffectDelay:
+		state.Delayed = true
+	}
+	return nil
+}
+
+// holdCheck makes the check just rolled wait in Game.Pending, with the effects
+// behind it, when the player can still do something about it. It says whether
+// the check waits.
+func holdCheck(loaded content.Content, game *Game, check content.Effect, rest []content.Effect, abilities bool) bool {
+	if !waitsForPlayer(loaded, *game, abilities) {
+		return false
+	}
+	game.Pending = &PendingCheck{Check: check, Rest: slices.Clone(rest), Abilities: abilities}
+	if abilities && canReroll(loaded, *game) {
+		game.Events = append(game.Events, investigatorName(loaded, game.LastCheck.Investigator)+": check failed, the failed dice can be re-rolled")
+	}
+	return true
 }

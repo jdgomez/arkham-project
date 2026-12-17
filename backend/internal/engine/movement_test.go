@@ -33,9 +33,10 @@ func restOfTurnWith(draws int) []engine.Action {
 }
 
 // restOfTurnTwo is restOfTurn for turn 2 of the demo seed: Michael draws first
-// and his check fails, so the roll is kept before Mandy draws.
+// and his check fails, so the roll is kept before Mandy draws the library card,
+// a choice she declines.
 func restOfTurnTwo() []engine.Action {
-	return []engine.Action{endMovement, endMovement, drawEncounter, keepRoll, drawEncounter, endPhase, endPhase}
+	return []engine.Action{endMovement, endMovement, drawEncounter, keepRoll, drawEncounter, decline, endPhase, endPhase}
 }
 
 // restOfTurnNumber is the rest of the given turn of the demo seed.

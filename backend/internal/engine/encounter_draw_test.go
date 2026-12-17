@@ -15,9 +15,8 @@ var drawEncounter = engine.Action{Type: engine.ActionEncounter}
 // Turn 1: Mandy and Michael stay in the library and the river docks, draw, and
 // the turn is played to its end. Turn 2 repeats it.
 func twoTurnsOfEncounters() []engine.Action {
-	turn := []engine.Action{endMovement, endMovement, drawEncounter, drawEncounter, endPhase, endPhase}
 	actions := []engine.Action{done, done}
-	actions = append(actions, turn...)
+	actions = append(actions, restOfTurn()...)
 	actions = append(actions, done, done)
 	return append(actions, restOfTurnTwo()...)
 }

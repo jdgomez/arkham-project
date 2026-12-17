@@ -143,6 +143,8 @@ func TestSimultaneousActionsAreAllApplied(t *testing.T) {
 		post(server, "/games/demo/actions", `{"type":"Keep roll"}`)
 		post(server, "/games/demo/actions", `{"type":"Draw encounter"}`)
 		post(server, "/games/demo/actions", `{"type":"Keep roll"}`)
+		// A choice offered by a card is declined; without a pending choice this is rejected and changes nothing.
+		post(server, "/games/demo/actions", `{"type":"Decline"}`)
 		var wg sync.WaitGroup
 		for range burst {
 			wg.Add(1)

@@ -131,11 +131,74 @@ func TestWithEncountersFailsOnInvalidCards(t *testing.T) {
 			[]string{"university-1", "library", "required"},
 		},
 		{
+			"a choice with a negative cost",
+			func(c *[]content.EncounterCard) { (*c)[0].Entries[0].Effects[0] = validChoice(-1, nil) },
+			[]string{"university-1", "library", "cost"},
+		},
+		{
+			"a choice without text",
+			func(c *[]content.EncounterCard) {
+				choice := validChoice(4, nil)
+				choice.Text = ""
+				(*c)[0].Entries[0].Effects[0] = choice
+			},
+			[]string{"university-1", "library", "text"},
+		},
+		{
+			"a choice that is not the last effect of its entry",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects = []content.Effect{
+					validChoice(4, nil), {Type: content.EffectGain, Stat: content.StatClues, Amount: 1},
+				}
+			},
+			[]string{"university-1", "library", "last"},
+		},
+		{
+			"a choice inside the success branch of a check that another effect follows",
+			func(c *[]content.EncounterCard) {
+				check := content.Effect{
+					Type: content.EffectCheck, Skill: content.SkillLore, Required: 1,
+					OnSuccess: []content.Effect{validChoice(4, nil)},
+				}
+				(*c)[0].Entries[0].Effects = []content.Effect{check, {Type: content.EffectGain, Stat: content.StatClues, Amount: 1}}
+			},
+			[]string{"university-1", "library", "choice"},
+		},
+		{
+			"a choice whose decline branch has an effect of an unknown type",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects[0] = validChoice(4, []content.Effect{{Type: "teleport"}})
+			},
+			[]string{"university-1", "library", "teleport"},
+		},
+		{
 			"a check whose failure branch has an effect of an unknown type",
 			func(c *[]content.EncounterCard) {
 				(*c)[0].Entries[0].Effects[0] = validCheck(content.SkillLore, 1, []content.Effect{{Type: "teleport"}})
 			},
 			[]string{"university-1", "library", "teleport"},
+		},
+		{
+			"a move without a target",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects[0] = content.Effect{Type: content.EffectMove}
+			},
+			[]string{"university-1", "library", "move"},
+		},
+		{
+			"a move to an area that does not exist",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects[0] = content.Effect{Type: content.EffectMove, To: "nowhere"}
+			},
+			[]string{"university-1", "library", "nowhere"},
+		},
+		{
+			"a move inside the success branch of a check to an area that does not exist",
+			func(c *[]content.EncounterCard) {
+				(*c)[0].Entries[0].Effects[0] = validCheck(content.SkillLore, 1, nil)
+				(*c)[0].Entries[0].Effects[0].OnSuccess = []content.Effect{{Type: content.EffectMove, To: "nowhere"}}
+			},
+			[]string{"university-1", "library", "nowhere"},
 		},
 	}
 	for _, test := range tests {
@@ -217,5 +280,49 @@ func TestWithEncountersAcceptsACheckAndListsThePendingEffectInsideItsBranches(t 
 	}
 	if got := loaded.PendingEffects(); !slices.Equal(got, want) {
 		t.Errorf("pending effects = %v, want %v", got, want)
+	}
+}
+
+// validChoice is "you may pay $cost to gain 1 Clue"; declining does onDecline.
+func validChoice(cost int, onDecline []content.Effect) content.Effect {
+	return content.Effect{
+		Type: content.EffectChoice, Text: "Pay the fee?", Cost: cost,
+		OnAccept:  []content.Effect{{Type: content.EffectGain, Stat: content.StatClues, Amount: 1}},
+		OnDecline: onDecline,
+	}
+}
+
+func TestWithEncountersAcceptsAChoiceAndListsThePendingEffectsInsideItsBranches(t *testing.T) {
+	cards := validCards()
+	cards[0].Entries[0].Effects = []content.Effect{{
+		Type: content.EffectChoice, Text: "Read it?", Cost: 0,
+		OnAccept:  []content.Effect{{Type: content.EffectPending, Text: "Draw 1 Tome."}},
+		OnDecline: []content.Effect{{Type: content.EffectPending, Text: "Walk away."}},
+	}}
+
+	loaded, err := loadedWithLocations(t).WithEncounters(districtOf, cards)
+
+	if err != nil {
+		t.Fatalf("WithEncounters returned error: %v", err)
+	}
+	want := []content.PendingEffect{
+		{Card: "university-1", Location: "library", Text: "Draw 1 Tome."},
+		{Card: "university-1", Location: "library", Text: "Walk away."},
+		{Card: "waterfront-1", Location: "docks", Text: "Draw 1 Spell."},
+	}
+	if got := loaded.PendingEffects(); !slices.Equal(got, want) {
+		t.Errorf("pending effects = %v, want %v", got, want)
+	}
+}
+
+func TestWithEncountersAcceptsAMoveToAnAreaAndADelay(t *testing.T) {
+	cards := validCards()
+	cards[0].Entries[0].Effects = []content.Effect{
+		{Type: content.EffectMove, To: "streets"},
+		{Type: content.EffectDelay},
+	}
+
+	if _, err := loadedWithLocations(t).WithEncounters(districtOf, cards); err != nil {
+		t.Fatalf("WithEncounters returned error: %v", err)
 	}
 }
