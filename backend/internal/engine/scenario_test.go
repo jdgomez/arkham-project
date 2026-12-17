@@ -59,7 +59,8 @@ func TestEndingPhasesAdvancesTurnAfterTurn(t *testing.T) {
 
 // Scenario on the demo seed: Michael's Speed check at the River Docks fails on
 // turns 2, 9 and 11, and each time the roll is kept and he loses 1 Sanity. On
-// turn 11 that takes his Sanity from 1 to 0, so he is driven insane.
+// turn 11 that takes his Sanity from 1 to 0, so he is driven insane. Halving the
+// clues is covered by the unit tests: Michael holds none on this seed.
 func TestDemoSeedDrivesMichaelInsaneOnTurn11(t *testing.T) {
 	var actions []engine.Action
 	for turn := 1; turn <= 10; turn++ {
@@ -78,9 +79,9 @@ func TestDemoSeedDrivesMichaelInsaneOnTurn11(t *testing.T) {
 	actions = append(actions, done, done, endMovement, endMovement, drawEncounter)
 	before := play(t, actions...)
 	michaelBefore := stateOfInvestigator(t, before, "michael-mcglen")
-	if before.Turn != 11 || before.Pending == nil || michaelBefore.Sanity != 1 || michaelBefore.Clues != 0 {
-		t.Fatalf("precondition: turn %d, pending %v, Michael Sanity %d and %d clues; want turn 11, a pending check, Sanity 1, 0 clues",
-			before.Turn, before.Pending, michaelBefore.Sanity, michaelBefore.Clues)
+	if before.Turn != 11 || before.Pending == nil || michaelBefore.Sanity != 1 {
+		t.Fatalf("precondition: turn %d, pending %v, Michael Sanity %d; want turn 11, a pending check, Sanity 1",
+			before.Turn, before.Pending, michaelBefore.Sanity)
 	}
 	wantWaiting := "Michael McGlen: check failed, the failed dice can be re-rolled"
 	if last := before.Events[len(before.Events)-1]; last != wantWaiting {
@@ -93,10 +94,8 @@ func TestDemoSeedDrivesMichaelInsaneOnTurn11(t *testing.T) {
 		t.Fatalf("Apply returned error: %v", err)
 	}
 	michael := stateOfInvestigator(t, got, "michael-mcglen")
-	// Michael has gained no clue on the way, so half of his 0 clues is still 0.
-	if michael.Sanity != 1 || michael.Clues != 0 || michael.Location != "river-docks" {
-		t.Errorf("Michael = Sanity %d, %d clues at %q; want Sanity 1, 0 clues at river-docks",
-			michael.Sanity, michael.Clues, michael.Location)
+	if michael.Sanity != 1 || michael.Location != "river-docks" {
+		t.Errorf("Michael = Sanity %d at %q; want Sanity 1 at river-docks", michael.Sanity, michael.Location)
 	}
 	if want := []string{"Michael McGlen: lose 1 Sanity", "Michael McGlen: driven insane"}; !reflect.DeepEqual(got.Events, want) {
 		t.Errorf("events = %q, want %q", got.Events, want)
