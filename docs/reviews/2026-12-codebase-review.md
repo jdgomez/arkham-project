@@ -6,7 +6,24 @@ Each finding has an ID, a title, a category, its locations as `file:line` (all v
 
 ## Executive summary
 
-_Pending: written by the cross-cutting pass (area 9), together with the top 10._
+The codebase is in good shape for its size: the engine is small, pure and well cited against the rulebook, the content is validated at load time, the contract is generated, and every layer has fast tests plus an e2e suite run by one `Makefile` in CI. The review found **81 findings in areas 1-8** (0 P1, 22 P2, 59 P3) and **8 cross-cutting patterns** (`XC-01`..`XC-08`). Nothing is a P1: no finding blocks play or loses data today. Two findings are latent correctness bugs in the rules or the randomness (ENG-19, ENG-01), one is a wrong generated contract (CNT-01); the rest are duplication, inconsistency and test design that will make milestone C slower and riskier if left alone.
+
+The recurring themes are: tests in every layer lean on what the demo seed happens to roll (XC-01); the game's vocabulary is spelled by hand in many places on both sides of the wire (XC-02); the generated contract exposes internal structs instead of a designed API shape (XC-03); errors are classified ad hoc per layer (XC-04); rule plumbing is copied instead of factored (XC-05); and concurrency safety is assumed rather than checked (XC-06). Six findings are `decision-review` questions for the owner (ENG-01, ENG-02, CNT-01, E2E-02, FE-05, OPS-05, plus XC-01 and XC-03), each with a concrete question in its text.
+
+### Top 10
+
+Ranked by benefit against effort and risk, cheapest correctness fixes first.
+
+1. **ENG-19** - Spending the last clue resolves the check even when the re-roll is still offered (rules correctness, S).
+2. **ENG-01** - Reshuffle and dice streams collide after 1000 encounters; fix before D14 saves make it a format change (S).
+3. **XC-06** (API-01, OPS-01) - Run the backend tests with `-race` and pin the store's sharing contract (S).
+4. **CNT-01** - The generated TypeScript content types use YAML names the API never sends (S); the full fix is XC-03.
+5. **XC-01** (ENGT-01, ENGT-02, API-07, E2E-02, E2E-03) - Give each layer a scenario seam so tests stop depending on the demo seed (M).
+6. **ENG-04** - Phase transitions are made in two ways; `endPhase` skips the begin hooks of Movement and Arkham Encounters (latent, M).
+7. **XC-05** (ENG-03, ENG-17, ENG-20, ENG-07, CNT-03) - One helper per rule idea instead of copies with diverging guards (M).
+8. **ENG-16** - The effect queue's test-only "no abilities" mode is persisted in the game state (M).
+9. **XC-04** (ENG-05, ENG-26, API-02, API-03, FE-02) - One error taxonomy, mapped once, with a tested front-end error path (M).
+10. **XC-02** (ENG-12, ENG-13, ENG-21, FE-01, FE-04) - One source for action types, stats, skills and other closed vocabularies (M).
 
 ## Area 1 - backend/internal/engine: game state, phases, turn flow
 
@@ -944,5 +961,97 @@ The build follows D6-D8: one `Makefile` used the same way by the owner, the agen
 - **Proposed change:** add a `setup` target (`setup: frontend/node_modules` then `cd frontend && npx playwright install --with-deps chromium`) and call `make setup` from CI instead of the two raw steps.
 - **Benefit:** a fresh clone and CI prepare the same way; one less path to keep in step.
 - **Risk:** none; `--with-deps` may need `sudo` locally, so the local recipe may install without it (question for the owner).
+- **Effort:** S
+- **Priority:** P3
+
+## Area 9 - Cross-cutting
+
+Scope: patterns that show up in more than one area, built from the sections above. Each `XC-` finding groups findings that share a root cause and proposes one change that resolves them together; the grouped findings keep their own detail and locations. Locations below are a representative subset, all taken from the grouped findings.
+
+### XC-01 - Tests in every layer use the demo seed as their oracle
+
+- **Category:** test smell, decision-review (D14, D17)
+- **Locations:** `backend/internal/engine/encounter_draw_test.go:107`, `backend/internal/engine/movement_test.go:38-48`, `backend/internal/api/api_test.go:129-170`, `backend/internal/games/demo.go:17`, `frontend/e2e/choice.spec.ts:4-5`, `frontend/e2e/unconscious.spec.ts:12-30`
+- **Evidence:** ENGT-01, ENGT-02, API-07, E2E-02 and E2E-03 all assert values that only hold because of what `PCG(seed, n)` draws and rolls for the demo game. The server can only serve that one game (`games/demo.go:17` stores it under `DemoGameID`; the API has no way to start any other), so the API and e2e layers have no seam to set up a scenario, and the engine tests reuse the demo setup out of habit. One extra die anywhere upstream breaks tests in three layers for a change none of them is about.
+- **Proposed change:** one scenario seam per layer, decided once: engine tests build their state with a fixture builder and fixed dice (the `Dice` seam of ENG-02); API and e2e tests start a server from a given content override plus a seed or, once D14 saves exist, a saved game. Keep the demo seed for one golden trace per layer only, and document it as a fixture. Question for the owner: should D17 name this seam explicitly?
+- **Benefit:** tests break only for the behavior they test; slow click-through e2e setups disappear; the seed is free to change.
+- **Risk:** a server start option must not become a back door around the Action API (only reachable from tests).
+- **Effort:** M
+- **Priority:** P2
+
+### XC-02 - The domain vocabulary has no single source: ids and names are spelled by hand on both sides of the wire
+
+- **Category:** duplication, magic values, consistency
+- **Locations:** `backend/internal/engine/action.go:13-46`, `backend/internal/engine/encounter_draw.go:177-190`, `backend/internal/engine/encounter.go:89`, `backend/internal/content/content.go:62-66`, `frontend/src/ActionList.svelte:16-20`, `frontend/src/LastCheck.svelte:6`
+- **Evidence:** action types double as labels and wire ids (ENG-12), the slider pairs are listed in five places (ENG-13), stat ids and their display words live in the engine, the content and the loader (ENG-23, CNT-06), "Tough" is a hardcoded ability name (ENG-21), "name or id" lookups are written twice in Go and seven times in Svelte (ENG-22, FE-03), and the front end spells wire ids by hand next to the generated constants and builds labels four ways (FE-01, FE-04). Enumerations are declared three ways (CNT-05).
+- **Proposed change:** declare each closed vocabulary (action types, stats, skills, slider pairs, ability rules) once in Go as typed constants with a single "known values" idiom, let tygo emit them, and have the front end import them; send display names in the view (or one `nameOf` helper per side) instead of re-deriving them.
+- **Benefit:** renaming a term is one edit that the compiler and the generated contract propagate; the frontend stops guessing.
+- **Risk:** low; mostly mechanical, but touches many files at once, so it is best done as a series of small pull requests, one vocabulary each.
+- **Effort:** M
+- **Priority:** P2
+
+### XC-03 - The generated contract is the engine's internal structs, not a designed API shape
+
+- **Category:** leaky boundary, decision-review (D12)
+- **Locations:** `backend/tygo.yaml:1-14`, `frontend/src/generated/content.ts:65-76`, `frontend/src/generated/engine.ts:105-109`, `backend/internal/api/api.go:58-68`, `frontend/src/api.ts:26-30`
+- **Evidence:** tygo converts whole packages, so the TypeScript contract carries YAML field names the API never sends (CNT-01), the engine's internal state and seed (FE-06), and content types that double as save and view formats (CNT-02); `Action` is one struct with optional fields (FE-05). Errors are plain text outside the contract (API-03).
+- **Proposed change:** give the HTTP boundary its own small package of view and request types (including a typed error body) and generate only that package; the engine and content keep their internal shapes free to change.
+- **Benefit:** the front end sees exactly what the wire carries; CNT-01 is fixed by construction; internal refactors stop rippling into the contract.
+- **Risk:** a mapping layer to keep in step; tests on the view keep it honest.
+- **Effort:** M
+- **Priority:** P2
+
+### XC-04 - Errors are classified ad hoc in each layer
+
+- **Category:** error handling, consistency
+- **Locations:** `backend/internal/engine/action.go:139-162`, `backend/internal/engine/check.go:108-119`, `backend/internal/api/api.go:43-66`, `frontend/src/App.svelte:22-31`
+- **Evidence:** the engine sends unknown action types to `endPhase` (ENG-05), handles a missing sheet two ways (ENG-09), fails silently on a missing card (ENG-14) and fails unknown stats and skills differently (ENG-24), with one sentinel for two meanings (ENG-26); the API decodes leniently (API-02), maps errors per handler into plain text (API-03) and reports "not found" two ways (API-04); the front end discards the error body and its error path is untested (FE-02).
+- **Proposed change:** a short error taxonomy in the engine (invalid action, not available, corrupt state), mapped once at the API to status codes and a typed error body (see XC-03), rendered by one front-end path that has a component test.
+- **Benefit:** every failure is either a player error with a message or a bug that surfaces loudly; no silent fallbacks.
+- **Risk:** low.
+- **Effort:** M
+- **Priority:** P2
+
+### XC-05 - Repeated rules plumbing instead of one helper per idea
+
+- **Category:** duplication
+- **Locations:** `backend/internal/engine/encounter_draw.go:97-106`, `backend/internal/engine/encounter.go:287-305`, `backend/internal/engine/check.go:35-42`, `backend/internal/engine/action.go:120-136`, `backend/internal/content/encounters.go:200-210`
+- **Evidence:** the seeded-dice plumbing and "advance unless paused" exist in four copies with diverging guards (ENG-03, ENG-20), the success rule in three (ENG-17), copy-on-write is written by hand in every step (ENG-07), player-order traversal three times (ENG-06), and the effect tree is walked by four hand-written recursions (CNT-03).
+- **Proposed change:** one helper per idea (roll, advance, clone, each player in order, walk effects), introduced test-first by the refactor step of the TDD loop; then the per-step functions read as rule statements only.
+- **Benefit:** the divergent guards found in ENG-03 cannot recur; new effects and phases touch one place.
+- **Risk:** low; the existing scenario tests cover the behavior.
+- **Effort:** M
+- **Priority:** P2
+
+### XC-06 - Concurrency safety is assumed, never checked
+
+- **Category:** hidden coupling, test gap
+- **Locations:** `backend/internal/games/memory.go:32-56`, `backend/internal/api/api_test.go:129-158`, `Makefile:11-12`
+- **Evidence:** the store hands out games that are safe to share only because every engine step copies on write by hand (API-01, ENG-07), and the only concurrent test runs without `-race` (OPS-01).
+- **Proposed change:** add `-race` to `test-backend` now; then either make the store deep-copy on `Get`/`Put` or keep relying on copy-on-write and add an engine test that `Apply` never mutates its input (ENGT-07 already checks it four ways; unify them).
+- **Benefit:** a missed copy in a future step fails CI instead of corrupting a live game.
+- **Risk:** `-race` slows the backend suite somewhat.
+- **Effort:** S
+- **Priority:** P2
+
+### XC-07 - Each test suite grew its own helpers, in its own style
+
+- **Category:** test smell, consistency
+- **Locations:** `backend/internal/engine/upkeep_test.go:16-25`, `backend/internal/api/api_test.go:21-39`, `backend/internal/contentyaml/contentyaml_test.go:140-144`, `frontend/e2e/encounter.spec.ts:57-73`
+- **Evidence:** ENGT-04/05/06/07, CNT-12, API-08, FE-07/08 and E2E-01 all describe the same thing: helpers created where first needed, duplicated, and used side by side with inline variants.
+- **Proposed change:** one home per layer for test helpers (`engine/helpers_test.go`, an e2e `turn.ts` page helper, a typed fixture factory in `frontend/src`) and a review rule in `.claude/skills/project-review/SKILL.md`: "a second copy of a test helper is a finding".
+- **Benefit:** shorter tests and one idiom per question.
+- **Risk:** none.
+- **Effort:** S
+- **Priority:** P3
+
+### XC-08 - Stale comments accumulate and no review rule catches them
+
+- **Category:** stale comments, decision-review (review rules)
+- **Locations:** `backend/internal/engine/encounter_draw.go:177-190`, `backend/internal/content/encounters.go:295-296`, `frontend/e2e/fixtures.ts:14`, `.claude/skills/project-review/SKILL.md:25`
+- **Evidence:** ENG-12, ENG-23, ENGT-12, CNT-10 and E2E-06 each report comments that describe an earlier version of the code. The review rules ask for rulebook citations and forbid line-by-line comments, but say nothing about a comment the change made untrue.
+- **Proposed change:** add to the project-review skill: "a comment, test name or fixture note that the diff makes untrue is a finding"; fix the listed ones in one sweep.
+- **Benefit:** comments stay trustworthy, which the rulebook-citation rule (D4) depends on.
+- **Risk:** none.
 - **Effort:** S
 - **Priority:** P3
